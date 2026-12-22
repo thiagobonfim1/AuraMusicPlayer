@@ -1,6 +1,7 @@
 package com.aura.music
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -312,21 +313,104 @@ private fun formatTime(milliseconds: Long): String {
 
 @Composable
 private fun AudioScreen() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var enabled by remember { mutableStateOf(true) }
     var bass by remember { mutableFloatStateOf(0.35f) }
-    var clarity by remember { mutableFloatStateOf(0.55f) }
+    var space by remember { mutableFloatStateOf(0.20f) }
+    val bandLabels = listOf("60 Hz", "230 Hz", "910 Hz", "3,6 kHz", "14 kHz")
+    val bandValues = remember { mutableStateListOf(0f, 0f, 0f, 0f, 0f) }
+    val presets = listOf(
+        "Flat" to listOf(0, 0, 0, 0, 0),
+        "Rock" to listOf(500, 250, -150, 350, 550),
+        "Pop" to listOf(-100, 250, 450, 250, -50),
+        "Jazz" to listOf(350, 150, -100, 200, 350),
+        "Clássico" to listOf(400, 250, -100, 250, 450),
+        "Eletrônica" to listOf(600, 350, -100, 400, 600)
+    )
+    var selectedPreset by remember { mutableStateOf("Flat") }
+
+    fun send(action: String, block: Intent.() -> Unit = {}) {
+        context.sendBroadcast(Intent(action).setPackage(context.packageName).apply(block))
+    }
+
     Column(Modifier.fillMaxSize()) {
-        Text("Áudio", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-        Text("Painel de configuração do som", color = Muted)
-        Spacer(Modifier.height(18.dp))
-        Box(Modifier.fillMaxWidth().height(170.dp).background(Panel, RoundedCornerShape(22.dp)).padding(16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Equalizador", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                Text("Ajustes aplicados à sessão de áudio ativa", color = Muted)
+            }
+            Switch(checked = enabled, onCheckedChange = {
+                enabled = it
+                send(com.aura.music.playback.AuraPlaybackService.ACTION_EQ_ENABLE) {
+                    putExtra(com.aura.music.playback.AuraPlaybackService.EXTRA_ENABLED, it)
+                }
+            })
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("PRESETS", color = Violet, style = MaterialTheme.typography.labelMedium)
+        Spacer(Modifier.height(8.dp))
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(presets) { preset ->
+                FilterChip(
+                    selected = selectedPreset == preset.first,
+                    onClick = {
+                        selectedPreset = preset.first
+                        preset.second.forEachIndexed { index, level -> bandValues[index] = level.toFloat() }
+                        send(com.aura.music.playback.AuraPlaybackService.ACTION_EQ_PRESET) {
+                            putExtra(com.aura.music.playback.AuraPlaybackService.EXTRA_LEVELS, preset.second.toIntArray())
+                        }
+                    },
+                    label = { Text(preset.first) }
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("EQUALIZAÇÃO DE 5 BANDAS", color = Violet, style = MaterialTheme.typography.labelMedium)
+        Spacer(Modifier.height(6.dp))
+        bandLabels.forEachIndexed { index, label ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, modifier = Modifier.width(62.dp), color = Muted, style = MaterialTheme.typography.labelSmall)
+                Slider(
+                    modifier = Modifier.weight(1f),
+                    value = bandValues[index].coerceIn(-1500f, 1500f),
+                    onValueChange = { value ->
+                        bandValues[index] = value
+                        selectedPreset = "Personalizado"
+                        send(com.aura.music.playback.AuraPlaybackService.ACTION_EQ_BAND) {
+                            putExtra(com.aura.music.playback.AuraPlaybackService.EXTRA_INDEX, index)
+                            putExtra(com.aura.music.playback.AuraPlaybackService.EXTRA_LEVEL, value.toInt())
+                        }
+                    },
+                    valueRange = -1500f..1500f,
+                    enabled = enabled
+                )
+                Text("${(bandValues[index] / 100f).toInt()} dB", modifier = Modifier.width(48.dp), color = Muted, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("Reforço de graves", fontWeight = FontWeight.SemiBold)
+        Slider(value = bass, onValueChange = {
+            bass = it
+            send(com.aura.music.playback.AuraPlaybackService.ACTION_EQ_BASS) {
+                putExtra(com.aura.music.playback.AuraPlaybackService.EXTRA_STRENGTH, (it * 1000).toInt())
+            }
+        }, enabled = enabled)
+        Text("Ambiência / espacialidade", fontWeight = FontWeight.SemiBold)
+        Slider(value = space, onValueChange = {
+            space = it
+            send(com.aura.music.playback.AuraPlaybackService.ACTION_EQ_VIRTUALIZER) {
+                putExtra(com.aura.music.playback.AuraPlaybackService.EXTRA_STRENGTH, (it * 1000).toInt())
+            }
+        }, enabled = enabled)
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.fillMaxWidth().height(94.dp).background(Panel, RoundedCornerShape(18.dp)).padding(12.dp)) {
             SpectrumPreview(Modifier.fillMaxSize())
         }
-        Spacer(Modifier.height(18.dp))
-        Text("Graves", fontWeight = FontWeight.SemiBold)
-        Slider(value = bass, onValueChange = { bass = it })
-        Text("Clareza", fontWeight = FontWeight.SemiBold)
-        Slider(value = clarity, onValueChange = { clarity = it })
-        Text("Nota: os controles visuais desta tela são uma prévia. A ligação com o Equalizer Android depende da sessão de áudio ativa.", color = Muted, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "A disponibilidade e a intensidade dos efeitos dependem do aparelho, da versão do Android e da rota de áudio. Alguns dispositivos oferecem menos bandas físicas; os controles são mapeados para as bandas disponíveis.",
+            color = Muted, style = MaterialTheme.typography.bodySmall
+        )
     }
 }
 

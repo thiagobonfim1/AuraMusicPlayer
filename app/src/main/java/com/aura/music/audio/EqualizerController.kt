@@ -28,6 +28,24 @@ class EqualizerController {
         equalizer?.bandLevelRange?.let { it[0].toInt() to it[1].toInt() } ?: (0 to 0)
     }.getOrDefault(0 to 0)
 
+    fun setEnabled(enabled: Boolean) {
+        runCatching { equalizer?.enabled = enabled }
+        runCatching { bass?.enabled = enabled }
+        runCatching { virtualizer?.enabled = enabled }
+    }
+
+    fun setMappedBand(uiIndex: Int, uiBandCount: Int, level: Int) {
+        val count = bandCount()
+        if (count <= 0 || uiBandCount <= 0) return
+        val mapped = if (uiBandCount == 1) 0 else
+            ((uiIndex.coerceIn(0, uiBandCount - 1).toFloat() / (uiBandCount - 1)) * (count - 1)).toInt()
+        setBand(mapped, level)
+    }
+
+    fun bandCenterFrequencyHz(index: Int): Int? = runCatching {
+        equalizer?.getCenterFreq(index.toShort())?.div(1000)
+    }.getOrNull()
+
     fun setBand(index: Int, level: Int) {
         runCatching {
             val eq = equalizer ?: return

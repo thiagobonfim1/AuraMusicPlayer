@@ -40,7 +40,7 @@ APK debug esperado: `app/build/outputs/apk/debug/app-debug.apk`.
 - Leitura de músicas locais com MediaStore.
 - Reprodução em segundo plano com ExoPlayer/MediaLibraryService.
 - Fila de reprodução e controles básicos.
-- EqualizerController com Equalizer, BassBoost e Virtualizer do Android.
+- Equalizador conectado à sessão do ExoPlayer, com presets, cinco controles de banda, BassBoost e Virtualizer (sujeito ao suporte do aparelho).
 - Parser LRC e leitor de arquivos de letras via Storage Access Framework.
 - Atualização de metadados do MediaStore quando permitido.
 - Widget inicial simples.
@@ -51,7 +51,7 @@ APK debug esperado: `app/build/outputs/apk/debug/app-debug.apk`.
 
 Este ZIP é uma base de projeto funcional e extensível, não uma versão final comercial com todos os módulos concluídos.
 
-- A tela do equalizador é atualmente uma prévia visual; `EqualizerController` precisa ser conectado ao `audioSessionId` real do player e receber controles de bandas na UI.
+- O equalizador está conectado à sessão do ExoPlayer. Os efeitos nativos variam por fabricante/rota de áudio e devem ser testados em aparelho físico; alguns dispositivos podem não disponibilizar BassBoost ou Virtualizer.
 - Android Auto: o serviço MediaLibraryService e a sessão estão declarados, mas falta implementar catálogo navegável, comandos e validação de qualidade/compatibilidade com o Desktop Head Unit e políticas atuais do Android for Cars. Não considerar Android Auto homologado.
 - Modo automotivo: tela de controles ampliados inicial; não substitui a interface certificada do Android Auto.
 - Visualizador: a tela atual é uma animação ilustrativa, não análise FFT em tempo real do áudio.
@@ -75,7 +75,7 @@ Esses itens estão explicitamente separados para evitar anunciar funcionalidades
 
 1. Adicionar Gradle Wrapper e validar sync em ambiente Android Studio.
 2. Conectar estado real do MediaController à UI via StateFlow.
-3. Conectar EqualizerController ao audioSessionId real e persistir presets.
+3. Persistir presets do equalizador e validar os efeitos em diferentes aparelhos/rotas de áudio.
 4. Implementar waveform com extração em background e cache.
 5. Sincronizar LRC com posição de reprodução.
 6. Implementar escrita de tags por formato com permissões SAF e testes em cópias.

@@ -20,3 +20,11 @@
 - Mantidos controles de faixa anterior, próxima e reproduzir/pausar.
 
 Validação: alterações preparadas; a compilação Android deve ser confirmada no GitHub Actions.
+
+## Etapa 5 — Equalizador conectado (2026-12-22)
+- Conectado o EqualizerController à sessão de áudio do ExoPlayer no serviço.
+- Adicionado painel com presets Flat, Rock, Pop, Jazz, Clássico e Eletrônica.
+- Adicionados controles de 5 bandas, reforço de graves e virtualizador.
+- Incluído mapeamento dos cinco controles da interface para as bandas suportadas pelo dispositivo.
+- Os efeitos são liberados junto com o serviço e recriados quando a sessão de áudio muda.
+- Os efeitos nativos dependem do suporte do aparelho/firmware e exigem uma sessão de reprodução ativa.
