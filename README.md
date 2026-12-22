@@ -136,3 +136,6 @@ Os controles grandes do modo automotivo estão conectados aos comandos de reprod
 A tela **Player** agora apresenta metadados da faixa, estado de reprodução, progresso, duração e controles de transporte. A barra de progresso permite avançar ou voltar na faixa. O mini-player da tela inicial acompanha o estado reportado pelo MediaController.
 
 A capa exibida nesta etapa é ilustrativa; a leitura de capas reais dos arquivos será adicionada em uma etapa posterior. A compilação deve ser validada no workflow do GitHub Actions.
+
+## Etapa 6 — Letras sincronizadas
+Veja `ETAPA_6_LETRAS.md`. A aba Letras permite selecionar um arquivo LRC local e destaca a linha de acordo com a posição de reprodução.

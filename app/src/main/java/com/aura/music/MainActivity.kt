@@ -31,6 +31,8 @@ import androidx.lifecycle.lifecycleScope
 import com.aura.music.library.MusicRepository
 import com.aura.music.model.Track
 import com.aura.music.playback.PlayerConnection
+import com.aura.music.lyrics.LrcParser
+import com.aura.music.lyrics.LyricLine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import com.aura.music.playback.PlayerUiState
@@ -106,6 +108,16 @@ private fun AuraApp(
     var tab by remember { mutableStateOf(0) }
     var message by remember { mutableStateOf("Sua música, sua experiência.") }
     var scanning by remember { mutableStateOf(false) }
+    var lyricLines by remember { mutableStateOf<List<LyricLine>>(emptyList()) }
+    var lyricFileName by remember { mutableStateOf("Nenhum arquivo LRC selecionado") }
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    val lyricPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { appContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty() }
+                .onSuccess { content -> lyricLines = LrcParser.parse(content); lyricFileName = uri.lastPathSegment?.substringAfterLast('/') ?: "Arquivo LRC" }
+                .onFailure { lyricLines = emptyList(); lyricFileName = "Falha ao abrir arquivo LRC" }
+        }
+    }
     LaunchedEffect(initialTracks) { if (tracks.isEmpty() && initialTracks.isNotEmpty()) tracks = initialTracks }
 
     val permissions = if (Build.VERSION.SDK_INT >= 33) {
@@ -137,6 +149,7 @@ private fun AuraApp(
                 NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.Equalizer, null) }, label = { Text("Áudio") })
                 NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.DirectionsCar, null) }, label = { Text("Carro") })
                 NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Album, null) }, label = { Text("Player") })
+                NavigationBarItem(selected = tab == 5, onClick = { tab = 5 }, icon = { Icon(Icons.Default.Article, null) }, label = { Text("Letras") })
             }
         }
     ) { padding ->
@@ -156,7 +169,8 @@ private fun AuraApp(
                 1 -> LibraryScreen(tracks, onPlay = { index -> selected = tracks[index]; play(tracks, index) })
                 2 -> AudioScreen()
                 3 -> CarScreen(onToggle = toggle, onNext = next, onPrevious = previous)
-                else -> FullPlayerScreen(playbackState, onSeek = seek, onToggle = toggle, onNext = next, onPrevious = previous)
+                4 -> FullPlayerScreen(playbackState, onSeek = seek, onToggle = toggle, onNext = next, onPrevious = previous)
+                else -> LyricsScreen(playbackState, lyricLines, lyricFileName, onChoose = { lyricPicker.launch(arrayOf("text/*", "application/octet-stream")) })
             }
         }
     }
@@ -317,6 +331,45 @@ private fun FullPlayerScreen(
         }
         Spacer(Modifier.height(18.dp))
         if (!state.hasItem) Text("Selecione uma música na Biblioteca para começar.", color = Muted)
+    }
+}
+
+@Composable
+private fun LyricsScreen(
+    state: PlayerUiState,
+    lines: List<LyricLine>,
+    fileName: String,
+    onChoose: () -> Unit
+) {
+    val activeIndex = remember(state.positionMs, lines) {
+        lines.indexOfLast { it.timeMs <= state.positionMs }.coerceAtLeast(0)
+    }
+    Column(Modifier.fillMaxSize()) {
+        Text("Letras sincronizadas", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        Text(fileName, color = Muted, maxLines = 1)
+        Spacer(Modifier.height(10.dp))
+        Button(onClick = onChoose) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("Selecionar arquivo .LRC") }
+        Spacer(Modifier.height(12.dp))
+        if (!state.hasItem) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Reproduza uma música para acompanhar a letra.", color = Muted) }
+        } else if (lines.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Selecione um arquivo .LRC para exibir a letra sincronizada.", color = Muted)
+            }
+        } else {
+            LazyColumn(contentPadding = PaddingValues(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                items(lines.size) { index ->
+                    val active = index == activeIndex
+                    Text(
+                        lines[index].text.ifBlank { "♪" },
+                        modifier = Modifier.fillMaxWidth().clickable { }.padding(horizontal = 8.dp),
+                        color = if (active) Violet else Muted.copy(alpha = 0.72f),
+                        style = if (active) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
+        }
     }
 }
 
