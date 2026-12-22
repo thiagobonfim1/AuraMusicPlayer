@@ -31,6 +31,8 @@ import com.aura.music.library.MusicRepository
 import com.aura.music.model.Track
 import com.aura.music.playback.PlayerConnection
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import com.aura.music.playback.PlayerUiState
 import kotlin.math.sin
 
 private val Night = Color(0xFF100E17)
@@ -41,14 +43,23 @@ private val Muted = Color(0xFFAAA4B8)
 class MainActivity : ComponentActivity() {
     private lateinit var repository: MusicRepository
     private lateinit var player: PlayerConnection
+    private var playbackState by mutableStateOf(PlayerUiState())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repository = MusicRepository(this)
         player = PlayerConnection(this)
+        lifecycleScope.launch {
+            while (true) {
+                runCatching { playbackState = player.snapshot() }
+                delay(500)
+            }
+        }
         setContent {
             AuraTheme {
                 AuraApp(
+                    playbackState = playbackState,
+                    seek = { position -> lifecycleScope.launch { runCatching { player.seekTo(position) } } },
                     scan = { repository.scan() },
                     play = { tracks, index -> lifecycleScope.launch { runCatching { player.playQueue(tracks, index) } } },
                     toggle = { lifecycleScope.launch { runCatching { player.toggle() } } },
@@ -74,6 +85,8 @@ private fun AuraTheme(content: @Composable () -> Unit) {
 
 @Composable
 private fun AuraApp(
+    playbackState: PlayerUiState,
+    seek: (Long) -> Unit,
     scan: suspend () -> List<Track>,
     play: (List<Track>, Int) -> Unit,
     toggle: () -> Unit,
@@ -114,6 +127,7 @@ private fun AuraApp(
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.LibraryMusic, null) }, label = { Text("Biblioteca") })
                 NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.Equalizer, null) }, label = { Text("Áudio") })
                 NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.DirectionsCar, null) }, label = { Text("Carro") })
+                NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Album, null) }, label = { Text("Player") })
             }
         }
     ) { padding ->
@@ -126,13 +140,14 @@ private fun AuraApp(
                 IconButton(onClick = { scanning = true }) { Icon(Icons.Default.Refresh, "Atualizar biblioteca", tint = Color.White) }
             }
             when (tab) {
-                0 -> HomeScreen(tracks, selected, message, scanning, onScan = {
+                0 -> HomeScreen(tracks, selected, playbackState, message, scanning, onScan = {
                     if (tracks.isEmpty()) permissionLauncher.launch(permissions) else scanning = true
                 }, onPlay = { index -> selected = tracks.getOrNull(index); play(tracks, index) },
                     onToggle = toggle, onNext = next, onPrevious = previous)
                 1 -> LibraryScreen(tracks, onPlay = { index -> selected = tracks[index]; play(tracks, index) })
                 2 -> AudioScreen()
-                else -> CarScreen(onToggle = toggle, onNext = next, onPrevious = previous)
+                3 -> CarScreen(onToggle = toggle, onNext = next, onPrevious = previous)
+                else -> FullPlayerScreen(playbackState, onSeek = seek, onToggle = toggle, onNext = next, onPrevious = previous)
             }
         }
     }
@@ -140,7 +155,7 @@ private fun AuraApp(
 
 @Composable
 private fun HomeScreen(
-    tracks: List<Track>, selected: Track?, message: String, scanning: Boolean,
+    tracks: List<Track>, selected: Track?, playbackState: PlayerUiState, message: String, scanning: Boolean,
     onScan: () -> Unit, onPlay: (Int) -> Unit, onToggle: () -> Unit,
     onNext: () -> Unit, onPrevious: () -> Unit
 ) {
@@ -176,11 +191,11 @@ private fun HomeScreen(
                 Icon(Icons.Default.MusicNote, null, tint = Violet, modifier = Modifier.size(30.dp))
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(selected?.title ?: "Nenhuma música selecionada", fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Text(selected?.artist ?: "Escolha uma faixa da biblioteca", color = Muted, maxLines = 1)
+                Text(playbackState.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(playbackState.artist, color = Muted, maxLines = 1)
             }
             IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, "Anterior") }
-            IconButton(onClick = onToggle) { Icon(Icons.Default.PlayArrow, "Reproduzir ou pausar", tint = Violet) }
+            IconButton(onClick = onToggle) { Icon(if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "Reproduzir ou pausar", tint = Violet) }
             IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, "Próxima") }
         }
         Spacer(Modifier.height(18.dp))
@@ -227,6 +242,72 @@ private fun TrackRow(track: Track, onClick: () -> Unit) {
         }
         Icon(Icons.Default.PlayCircleOutline, "Reproduzir", tint = Violet)
     }
+}
+
+
+@Composable
+private fun FullPlayerScreen(
+    state: PlayerUiState,
+    onSeek: (Long) -> Unit,
+    onToggle: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit
+) {
+    var draggingPosition by remember(state.positionMs, state.durationMs) { mutableFloatStateOf(state.positionMs.toFloat()) }
+    val maxPosition = state.durationMs.coerceAtLeast(1L).toFloat()
+    Column(
+        Modifier.fillMaxSize().padding(bottom = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("REPRODUZINDO AGORA", color = Violet, style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(22.dp))
+        Box(
+            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 22.dp)
+                .background(Brush.linearGradient(listOf(Color(0xFF453064), Color(0xFF171321))), RoundedCornerShape(30.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Default.Album, null, tint = Violet, modifier = Modifier.size(116.dp))
+                Spacer(Modifier.height(12.dp))
+                Text("AURA", color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Text(state.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(state.artist, color = Muted, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        if (state.album.isNotBlank()) Text(state.album, color = Muted, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(16.dp))
+        Slider(
+            value = draggingPosition.coerceIn(0f, maxPosition),
+            onValueChange = { draggingPosition = it },
+            onValueChangeFinished = { onSeek(draggingPosition.toLong()) },
+            valueRange = 0f..maxPosition,
+            enabled = state.hasItem && state.durationMs > 0L
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(formatTime(draggingPosition.toLong()), color = Muted, style = MaterialTheme.typography.labelSmall)
+            Text(formatTime(state.durationMs), color = Muted, style = MaterialTheme.typography.labelSmall)
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onPrevious, modifier = Modifier.size(60.dp)) { Icon(Icons.Default.SkipPrevious, "Anterior", modifier = Modifier.size(36.dp)) }
+            Spacer(Modifier.width(22.dp))
+            Surface(shape = CircleShape, color = Violet, modifier = Modifier.size(76.dp).clickable(onClick = onToggle)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "Reproduzir ou pausar", tint = Night, modifier = Modifier.size(42.dp))
+                }
+            }
+            Spacer(Modifier.width(22.dp))
+            IconButton(onClick = onNext, modifier = Modifier.size(60.dp)) { Icon(Icons.Default.SkipNext, "Próxima", modifier = Modifier.size(36.dp)) }
+        }
+        Spacer(Modifier.height(18.dp))
+        if (!state.hasItem) Text("Selecione uma música na Biblioteca para começar.", color = Muted)
+    }
+}
+
+private fun formatTime(milliseconds: Long): String {
+    val totalSeconds = (milliseconds.coerceAtLeast(0L) / 1000L)
+    return "%d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
 }
 
 @Composable

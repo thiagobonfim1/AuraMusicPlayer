@@ -10,6 +10,16 @@ import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+data class PlayerUiState(
+    val title: String = "Nenhuma música selecionada",
+    val artist: String = "Escolha uma faixa da biblioteca",
+    val album: String = "",
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val isPlaying: Boolean = false,
+    val hasItem: Boolean = false
+)
+
 class PlayerConnection(context: Context) {
     private val appContext = context.applicationContext
     @Volatile private var controller: MediaController? = null
@@ -44,5 +54,23 @@ class PlayerConnection(context: Context) {
     suspend fun toggle() { connect().let { if (it.isPlaying) it.pause() else it.play() } }
     suspend fun next() { connect().seekToNextMediaItem() }
     suspend fun previous() { connect().seekToPreviousMediaItem() }
+    suspend fun seekTo(positionMs: Long) { connect().seekTo(positionMs.coerceAtLeast(0L)) }
+
+    suspend fun snapshot(): PlayerUiState {
+        val c = connect()
+        val item = c.currentMediaItem
+        val metadata = item?.mediaMetadata
+        val duration = c.duration.takeIf { it > 0L } ?: 0L
+        return PlayerUiState(
+            title = metadata?.title?.toString() ?: "Nenhuma música selecionada",
+            artist = metadata?.artist?.toString() ?: "Escolha uma faixa da biblioteca",
+            album = metadata?.albumTitle?.toString().orEmpty(),
+            positionMs = c.currentPosition.coerceAtLeast(0L),
+            durationMs = duration,
+            isPlaying = c.isPlaying,
+            hasItem = item != null
+        )
+    }
+
     fun current(): MediaController? = controller
 }

@@ -130,3 +130,9 @@ Também é possível executar manualmente em **Actions → Android APK → Run w
 
 ### Etapa 3 — modo automotivo
 Os controles grandes do modo automotivo estão conectados aos comandos de reprodução do serviço Media3. O modo automotivo é uma tela interna do aplicativo; não substitui a interface certificada do Android Auto. A integração Android Auto ainda requer catálogo navegável e validação com Desktop Head Unit.
+
+
+## Etapa 4 — Player completo
+A tela **Player** agora apresenta metadados da faixa, estado de reprodução, progresso, duração e controles de transporte. A barra de progresso permite avançar ou voltar na faixa. O mini-player da tela inicial acompanha o estado reportado pelo MediaController.
+
+A capa exibida nesta etapa é ilustrativa; a leitura de capas reais dos arquivos será adicionada em uma etapa posterior. A compilação deve ser validada no workflow do GitHub Actions.
