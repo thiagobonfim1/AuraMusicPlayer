@@ -1,0 +1,129 @@
+# AURA Music Player — Android
+
+Player Android nativo em Kotlin + Jetpack Compose, com reprodução local via AndroidX Media3.
+
+## Requisitos
+
+- Android Studio Ladybug (ou versão posterior compatível)
+- JDK 17
+- Android SDK Platform 35
+- Gradle 8.9 (o Android Studio pode baixar automaticamente a distribuição indicada em `gradle/wrapper/gradle-wrapper.properties`)
+
+## Abrir e compilar
+
+1. Extraia o ZIP.
+2. Abra a pasta `AuraMusicPlayer` no Android Studio.
+3. Aguarde o Gradle Sync e aceite a instalação dos componentes do SDK solicitados.
+4. Se não houver os scripts `gradlew`/`gradlew.bat` no pacote, use a sincronização do Android Studio ou gere o wrapper com `gradle wrapper --gradle-version 8.9`.
+5. Selecione um dispositivo Android 8.0+ ou emulador.
+6. Execute `app`.
+
+Para compilar pelo terminal, depois que o wrapper estiver presente:
+
+```bash
+./gradlew testDebugUnitTest
+./gradlew assembleDebug
+```
+
+No Windows:
+
+```bat
+gradlew.bat testDebugUnitTest
+gradlew.bat assembleDebug
+```
+
+APK debug esperado: `app/build/outputs/apk/debug/app-debug.apk`.
+
+## O que está implementado nesta base
+
+- Interface premium escura em Compose.
+- Leitura de músicas locais com MediaStore.
+- Reprodução em segundo plano com ExoPlayer/MediaLibraryService.
+- Fila de reprodução e controles básicos.
+- EqualizerController com Equalizer, BassBoost e Virtualizer do Android.
+- Parser LRC e leitor de arquivos de letras via Storage Access Framework.
+- Atualização de metadados do MediaStore quando permitido.
+- Widget inicial simples.
+- Telas iniciais de áudio e modo automotivo.
+- Testes unitários do parser LRC.
+
+## Limitações honestas da versão inicial
+
+Este ZIP é uma base de projeto funcional e extensível, não uma versão final comercial com todos os módulos concluídos.
+
+- A tela do equalizador é atualmente uma prévia visual; `EqualizerController` precisa ser conectado ao `audioSessionId` real do player e receber controles de bandas na UI.
+- Android Auto: o serviço MediaLibraryService e a sessão estão declarados, mas falta implementar catálogo navegável, comandos e validação de qualidade/compatibilidade com o Desktop Head Unit e políticas atuais do Android for Cars. Não considerar Android Auto homologado.
+- Modo automotivo: tela de controles ampliados inicial; não substitui a interface certificada do Android Auto.
+- Visualizador: a tela atual é uma animação ilustrativa, não análise FFT em tempo real do áudio.
+- Waveform: componente ainda não implementado. Uma implementação correta precisa gerar/cachear amostras por arquivo sem bloquear a thread principal.
+- Letras: parser LRC e leitura de arquivo .lrc implementados; sincronização automática com a posição do player ainda precisa ser ligada à UI.
+- Editor: altera metadados indexados pelo MediaStore quando o Android permite; não grava diretamente tags ID3/Vorbis dentro dos arquivos.
+- Widget: widget básico abre o aplicativo; controles remotos de play/pause ainda precisam ser conectados ao serviço.
+- Sem capa embutida, busca de letras online, backup e restauração completos nesta base.
+
+Esses itens estão explicitamente separados para evitar anunciar funcionalidades que ainda não estão implementadas e para permitir concluir/testar cada módulo com segurança.
+
+## Arquitetura e estabilidade
+
+- A reprodução fica em `AuraPlaybackService`.
+- `PlayerConnection` controla a sessão a partir da Activity.
+- A leitura da biblioteca roda em Dispatchers.IO.
+- `EqualizerController` libera efeitos antes de recriar e em caso de erro.
+- `LrcParser` é puro e coberto por testes unitários.
+
+## Próximas etapas recomendadas
+
+1. Adicionar Gradle Wrapper e validar sync em ambiente Android Studio.
+2. Conectar estado real do MediaController à UI via StateFlow.
+3. Conectar EqualizerController ao audioSessionId real e persistir presets.
+4. Implementar waveform com extração em background e cache.
+5. Sincronizar LRC com posição de reprodução.
+6. Implementar escrita de tags por formato com permissões SAF e testes em cópias.
+7. Completar MediaLibrarySession para Android Auto e validar no DHU.
+8. Implementar RemoteViews actions e atualizar widget com metadados reais.
+
+## Licenças
+
+O código deste projeto é uma base original. As bibliotecas de terceiros permanecem sob suas respectivas licenças. Consulte os termos do AndroidX/Media3 e de cada dependência antes de distribuir.
+
+## Gerar APK automaticamente pelo GitHub Actions
+
+Este projeto inclui `.github/workflows/android.yml`. O GitHub executa os testes unitários e compila um APK de depuração automaticamente.
+
+### Publicar o projeto no GitHub
+
+1. Crie um repositório vazio no GitHub, por exemplo `aura-music-player`.
+2. Extraia o ZIP e abra a pasta `AuraMusicPlayer`.
+3. Envie todo o conteúdo dessa pasta, incluindo a pasta oculta `.github`, para o repositório.
+4. Faça o commit na branch `main` (ou `master`).
+
+Pelo terminal, dentro da pasta do projeto:
+
+```bash
+git init
+git add .
+git commit -m "Initial AURA Music Player project"
+git branch -M main
+git remote add origin https://github.com/SEU_USUARIO/aura-music-player.git
+git push -u origin main
+```
+
+Troque `SEU_USUARIO` e a URL pelo endereço do seu repositório.
+
+### Baixar o APK gerado
+
+1. No GitHub, abra a aba **Actions**.
+2. Selecione **Android APK**.
+3. Abra a execução mais recente e aguarde os testes e a compilação.
+4. Na seção **Artifacts**, baixe `aura-music-debug-apk`.
+5. Extraia o artifact ZIP. Dentro estará `app-debug.apk`.
+
+Também é possível executar manualmente em **Actions → Android APK → Run workflow**.
+
+### Observações
+
+- O workflow gera um APK **debug**, indicado para testes, não um APK assinado para publicação na Play Store.
+- O artifact fica disponível por 30 dias.
+- Se falhar, abra a execução e consulte o primeiro passo vermelho para ver o erro.
+- Não envie senhas, keystores ou chaves privadas ao repositório.
+- Para publicar na Play Store, será necessário configurar assinatura de release usando GitHub Secrets e gerar um Android App Bundle (`.aab`).
