@@ -14,6 +14,7 @@ data class PlayerUiState(
     val title: String = "Nenhuma música selecionada",
     val artist: String = "Escolha uma faixa da biblioteca",
     val album: String = "",
+    val artworkUri: android.net.Uri? = null,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val isPlaying: Boolean = false,
@@ -43,6 +44,7 @@ class PlayerConnection(context: Context) {
                         .setTitle(it.title)
                         .setArtist(it.artist)
                         .setAlbumTitle(it.album)
+                        .setArtworkUri(it.albumArtUri)
                         .build()
                 ).build()
         }
@@ -65,6 +67,7 @@ class PlayerConnection(context: Context) {
             title = metadata?.title?.toString() ?: "Nenhuma música selecionada",
             artist = metadata?.artist?.toString() ?: "Escolha uma faixa da biblioteca",
             album = metadata?.albumTitle?.toString().orEmpty(),
+            artworkUri = metadata?.artworkUri,
             positionMs = c.currentPosition.coerceAtLeast(0L),
             durationMs = duration,
             isPlaying = c.isPlaying,

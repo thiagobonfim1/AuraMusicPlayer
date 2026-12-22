@@ -35,6 +35,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import com.aura.music.playback.PlayerUiState
 import kotlin.math.sin
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 
 private val Night = Color(0xFF100E17)
 private val Panel = Color(0xFF1D1928)
@@ -45,12 +47,15 @@ class MainActivity : ComponentActivity() {
     private lateinit var repository: MusicRepository
     private lateinit var player: PlayerConnection
     private var playbackState by mutableStateOf(PlayerUiState())
+    private var cachedTracks by mutableStateOf<List<Track>>(emptyList())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repository = MusicRepository(this)
         player = PlayerConnection(this)
         lifecycleScope.launch {
+            val cached = repository.loadCache()
+            if (cached.isNotEmpty()) cachedTracks = cached
             while (true) {
                 runCatching { playbackState = player.snapshot() }
                 delay(500)
@@ -60,6 +65,7 @@ class MainActivity : ComponentActivity() {
             AuraTheme {
                 AuraApp(
                     playbackState = playbackState,
+                    initialTracks = cachedTracks,
                     seek = { position -> lifecycleScope.launch { runCatching { player.seekTo(position) } } },
                     scan = { repository.scan() },
                     play = { tracks, index -> lifecycleScope.launch { runCatching { player.playQueue(tracks, index) } } },
@@ -87,6 +93,7 @@ private fun AuraTheme(content: @Composable () -> Unit) {
 @Composable
 private fun AuraApp(
     playbackState: PlayerUiState,
+    initialTracks: List<Track>,
     seek: (Long) -> Unit,
     scan: suspend () -> List<Track>,
     play: (List<Track>, Int) -> Unit,
@@ -94,11 +101,12 @@ private fun AuraApp(
     next: () -> Unit,
     previous: () -> Unit
 ) {
-    var tracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var tracks by remember(initialTracks) { mutableStateOf(initialTracks) }
     var selected by remember { mutableStateOf<Track?>(null) }
     var tab by remember { mutableStateOf(0) }
     var message by remember { mutableStateOf("Sua música, sua experiência.") }
     var scanning by remember { mutableStateOf(false) }
+    LaunchedEffect(initialTracks) { if (tracks.isEmpty() && initialTracks.isNotEmpty()) tracks = initialTracks }
 
     val permissions = if (Build.VERSION.SDK_INT >= 33) {
         arrayOf(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
@@ -188,9 +196,7 @@ private fun HomeScreen(
             Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(20.dp)).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(54.dp).background(Color(0xFF33264B), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.MusicNote, null, tint = Violet, modifier = Modifier.size(30.dp))
-            }
+            AlbumArtwork(playbackState.artworkUri, Modifier.size(54.dp), RoundedCornerShape(14.dp))
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(playbackState.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Text(playbackState.artist, color = Muted, maxLines = 1)
@@ -225,6 +231,14 @@ private fun LibraryScreen(tracks: List<Track>, onPlay: (Int) -> Unit) {
         LazyColumn(contentPadding = PaddingValues(bottom = 20.dp)) {
             items(tracks, key = { it.id }) { track -> TrackRow(track, onClick = { onPlay(tracks.indexOf(track)) }) }
         }
+    }
+}
+
+@Composable
+private fun AlbumArtwork(uri: android.net.Uri?, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape, fallbackSize: androidx.compose.ui.unit.Dp = 30.dp) {
+    Surface(modifier = modifier, shape = shape, color = Color(0xFF33264B)) {
+        if (uri != null) AsyncImage(model = uri, contentDescription = "Capa do álbum", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Violet, modifier = Modifier.size(fallbackSize)) }
     }
 }
 
@@ -268,7 +282,7 @@ private fun FullPlayerScreen(
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.Album, null, tint = Violet, modifier = Modifier.size(116.dp))
+                AlbumArtwork(state.artworkUri, Modifier.fillMaxWidth(0.78f).aspectRatio(1f), RoundedCornerShape(24.dp), fallbackSize = 116.dp)
                 Spacer(Modifier.height(12.dp))
                 Text("AURA", color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
@@ -314,11 +328,15 @@ private fun formatTime(milliseconds: Long): String {
 @Composable
 private fun AudioScreen() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var enabled by remember { mutableStateOf(true) }
-    var bass by remember { mutableFloatStateOf(0.35f) }
-    var space by remember { mutableFloatStateOf(0.20f) }
+    val eqPrefs = remember { context.getSharedPreferences("aura_equalizer_ui", android.content.Context.MODE_PRIVATE) }
+    var enabled by remember { mutableStateOf(eqPrefs.getBoolean("enabled", true)) }
+    var bass by remember { mutableFloatStateOf(eqPrefs.getFloat("bass", 0.35f)) }
+    var space by remember { mutableFloatStateOf(eqPrefs.getFloat("space", 0.20f)) }
     val bandLabels = listOf("60 Hz", "230 Hz", "910 Hz", "3,6 kHz", "14 kHz")
     val bandValues = remember { mutableStateListOf(0f, 0f, 0f, 0f, 0f) }
+    LaunchedEffect(Unit) {
+        for (i in 0 until 5) bandValues[i] = eqPrefs.getFloat("band_$i", 0f)
+    }
     val presets = listOf(
         "Flat" to listOf(0, 0, 0, 0, 0),
         "Rock" to listOf(500, 250, -150, 350, 550),
@@ -327,7 +345,7 @@ private fun AudioScreen() {
         "Clássico" to listOf(400, 250, -100, 250, 450),
         "Eletrônica" to listOf(600, 350, -100, 400, 600)
     )
-    var selectedPreset by remember { mutableStateOf("Flat") }
+    var selectedPreset by remember { mutableStateOf(eqPrefs.getString("preset", "Flat") ?: "Flat") }
 
     fun send(action: String, block: Intent.() -> Unit = {}) {
         context.sendBroadcast(Intent(action).setPackage(context.packageName).apply(block))
@@ -341,6 +359,7 @@ private fun AudioScreen() {
             }
             Switch(checked = enabled, onCheckedChange = {
                 enabled = it
+                eqPrefs.edit().putBoolean("enabled", it).apply()
                 send(com.aura.music.playback.AuraPlaybackService.ACTION_EQ_ENABLE) {
                     putExtra(com.aura.music.playback.AuraPlaybackService.EXTRA_ENABLED, it)
                 }
@@ -355,7 +374,8 @@ private fun AudioScreen() {
                     selected = selectedPreset == preset.first,
                     onClick = {
                         selectedPreset = preset.first
-                        preset.second.forEachIndexed { index, level -> bandValues[index] = level.toFloat() }
+                        eqPrefs.edit().putString("preset", preset.first).apply()
+                        preset.second.forEachIndexed { index, level -> bandValues[index] = level.toFloat(); eqPrefs.edit().putFloat("band_$index", level.toFloat()).apply() }
                         send(com.aura.music.playback.AuraPlaybackService.ACTION_EQ_PRESET) {
                             putExtra(com.aura.music.playback.AuraPlaybackService.EXTRA_LEVELS, preset.second.toIntArray())
                         }
@@ -376,6 +396,7 @@ private fun AudioScreen() {
                     onValueChange = { value ->
                         bandValues[index] = value
                         selectedPreset = "Personalizado"
+                        eqPrefs.edit().putFloat("band_$index", value).putString("preset", "Personalizado").apply()
                         send(com.aura.music.playback.AuraPlaybackService.ACTION_EQ_BAND) {
                             putExtra(com.aura.music.playback.AuraPlaybackService.EXTRA_INDEX, index)
                             putExtra(com.aura.music.playback.AuraPlaybackService.EXTRA_LEVEL, value.toInt())
@@ -391,6 +412,7 @@ private fun AudioScreen() {
         Text("Reforço de graves", fontWeight = FontWeight.SemiBold)
         Slider(value = bass, onValueChange = {
             bass = it
+            eqPrefs.edit().putFloat("bass", it).apply()
             send(com.aura.music.playback.AuraPlaybackService.ACTION_EQ_BASS) {
                 putExtra(com.aura.music.playback.AuraPlaybackService.EXTRA_STRENGTH, (it * 1000).toInt())
             }
@@ -398,6 +420,7 @@ private fun AudioScreen() {
         Text("Ambiência / espacialidade", fontWeight = FontWeight.SemiBold)
         Slider(value = space, onValueChange = {
             space = it
+            eqPrefs.edit().putFloat("space", it).apply()
             send(com.aura.music.playback.AuraPlaybackService.ACTION_EQ_VIRTUALIZER) {
                 putExtra(com.aura.music.playback.AuraPlaybackService.EXTRA_STRENGTH, (it * 1000).toInt())
             }
