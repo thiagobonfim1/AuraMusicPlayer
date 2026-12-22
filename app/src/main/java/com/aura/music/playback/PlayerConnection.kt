@@ -18,7 +18,8 @@ data class PlayerUiState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val isPlaying: Boolean = false,
-    val hasItem: Boolean = false
+    val hasItem: Boolean = false,
+    val audioSessionId: Int = 0
 )
 
 class PlayerConnection(context: Context) {
@@ -71,7 +72,8 @@ class PlayerConnection(context: Context) {
             positionMs = c.currentPosition.coerceAtLeast(0L),
             durationMs = duration,
             isPlaying = c.isPlaying,
-            hasItem = item != null
+            hasItem = item != null,
+            audioSessionId = c.audioSessionId
         )
     }
 

@@ -28,3 +28,9 @@ Validação: alterações preparadas; a compilação Android deve ser confirmada
 - Incluído mapeamento dos cinco controles da interface para as bandas suportadas pelo dispositivo.
 - Os efeitos são liberados junto com o serviço e recriados quando a sessão de áudio muda.
 - Os efeitos nativos dependem do suporte do aparelho/firmware e exigem uma sessão de reprodução ativa.
+
+## Etapa 7 — Visualizador musical
+- Adicionado visualizador em tempo real com espectro FFT e waveform capturado da sessão de áudio.
+- Integração com o ID da sessão de áudio exposto pelo PlayerConnection.
+- Ciclo de vida do Android Visualizer vinculado à reprodução e liberação segura do recurso.
+- Letras LRC permanecem independentes e selecionadas manualmente, conforme comportamento funcional informado pelo usuário.
