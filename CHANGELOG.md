@@ -4,3 +4,8 @@
 - Estrutura Android nativa Kotlin/Compose.
 - Media3 playback service, MediaStore library, LRC parser, equalizer controller e widget inicial.
 - Testes unitários do parser LRC.
+
+## Etapa 3 — Controles do modo automotivo
+- Os botões Anterior, Reproduzir/Pausar e Próxima do modo automotivo agora chamam os mesmos comandos do player principal.
+- Mantida a arquitetura Media3 com reprodução em serviço separado.
+- Próxima validação necessária: executar o workflow no GitHub e testar reprodução em aparelho Android real.

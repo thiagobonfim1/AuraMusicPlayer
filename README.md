@@ -127,3 +127,6 @@ Também é possível executar manualmente em **Actions → Android APK → Run w
 - Se falhar, abra a execução e consulte o primeiro passo vermelho para ver o erro.
 - Não envie senhas, keystores ou chaves privadas ao repositório.
 - Para publicar na Play Store, será necessário configurar assinatura de release usando GitHub Secrets e gerar um Android App Bundle (`.aab`).
+
+### Etapa 3 — modo automotivo
+Os controles grandes do modo automotivo estão conectados aos comandos de reprodução do serviço Media3. O modo automotivo é uma tela interna do aplicativo; não substitui a interface certificada do Android Auto. A integração Android Auto ainda requer catálogo navegável e validação com Desktop Head Unit.

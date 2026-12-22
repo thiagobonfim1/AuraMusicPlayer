@@ -132,7 +132,7 @@ private fun AuraApp(
                     onToggle = toggle, onNext = next, onPrevious = previous)
                 1 -> LibraryScreen(tracks, onPlay = { index -> selected = tracks[index]; play(tracks, index) })
                 2 -> AudioScreen()
-                else -> CarScreen()
+                else -> CarScreen(onToggle = toggle, onNext = next, onPrevious = previous)
             }
         }
     }
@@ -268,15 +268,15 @@ private fun SpectrumPreview(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CarScreen() {
+private fun CarScreen(onToggle: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Modo automotivo", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
         Text("Controles ampliados para uso com o veículo parado ou por comandos seguros.", color = Muted)
         Spacer(Modifier.height(28.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            CarButton(Icons.Default.SkipPrevious, "Anterior")
-            CarButton(Icons.Default.PlayArrow, "Reproduzir")
-            CarButton(Icons.Default.SkipNext, "Próxima")
+            CarButton(Icons.Default.SkipPrevious, "Anterior", onPrevious)
+            CarButton(Icons.Default.PlayArrow, "Reproduzir / Pausar", onToggle)
+            CarButton(Icons.Default.SkipNext, "Próxima", onNext)
         }
         Spacer(Modifier.height(24.dp))
         Text("Dica: conecte o telefone ao Android Auto para usar a interface compatível do sistema do veículo.", color = Muted)
@@ -284,9 +284,9 @@ private fun CarScreen() {
 }
 
 @Composable
-private fun CarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
+private fun CarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Surface(shape = CircleShape, color = Panel, modifier = Modifier.size(82.dp)) {
+        Surface(shape = CircleShape, color = Panel, modifier = Modifier.size(82.dp).clickable(onClick = onClick)) {
             Box(contentAlignment = Alignment.Center) { Icon(icon, label, tint = Violet, modifier = Modifier.size(38.dp)) }
         }
         Spacer(Modifier.height(8.dp))
