@@ -57,3 +57,6 @@ Esta revisão foi feita sobre o ZIP Etapa 7 corrigido enviado nesta conversa. O 
 - Verificações estáticas confirmaram que a aba Áudio passa o ID de sessão, que o Visualizer usa FFT e waveform, que o ID é publicado pelo serviço e que o componente decorativo antigo foi removido.
 - `LrcParser.kt` compilou isoladamente com o compilador Kotlin disponível.
 - **Não foi possível executar `testDebugUnitTest` nem `assembleDebug` nesta sessão:** não há Gradle/Android SDK instalado no ambiente. A compilação Android completa continua dependendo do GitHub Actions ou Android Studio.
+
+### Ajuste adicional de interface da Etapa 7
+A tela Áudio foi reorganizada para que o visualizador seja o primeiro componente, em destaque e sem precisar rolar a tela. O equalizador foi mantido abaixo. O status do painel informa se há permissão, sessão de áudio e dados recebidos.

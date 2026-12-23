@@ -19,3 +19,11 @@
 
 ## Validação
 O código foi revisado estaticamente e o pacote foi conferido. Esta sessão não dispõe de um Android SDK/Gradle executável para confirmar compilação real. A validação final deve ocorrer no GitHub Actions com `testDebugUnitTest` e `assembleDebug`, seguida de teste em aparelho físico.
+
+## Revisão visual da Etapa 7
+
+A tela da aba **Áudio** foi reorganizada: o visualizador agora aparece imediatamente no topo, antes dos controles do equalizador, com um painel de 250 dp e título próprio. Os modos **Espectro** e **Onda** ficam dentro do painel. Abaixo, o equalizador continua disponível.
+
+O painel também diferencia três situações: falta de permissão/sessão, conexão aguardando amostras e recebimento efetivo de dados FFT/waveform. Isso evita mostrar “conectado” como se a captura já estivesse comprovadamente recebendo sinal.
+
+Para validar no aparelho: abra Áudio, conceda a permissão solicitada, inicie uma música e confirme que as barras ou a onda se movimentam. Se aparecer “aguardando amostras” ou “indisponível”, o aparelho/ROM ou a rota de áudio não está fornecendo captura à API Visualizer; nesse caso é necessário validar o dispositivo e considerar uma estratégia alternativa de visualização.

@@ -38,3 +38,8 @@ Validação: alterações preparadas; a compilação Android deve ser confirmada
 - Equalizador agora preserva e reaplica bandas, BassBoost, Virtualizer e estado habilitado ao trocar sessão.
 - Corrigida a liberação do ExoPlayer no encerramento do serviço.
 - Letras LRC permanecem independentes e selecionadas manualmente, com destaque sincronizado.
+
+## Revisão da Etapa 7 — interface do visualizador
+- Visualizador movido para o topo da aba Áudio, com painel ampliado de 250 dp e título em destaque.
+- Removida a posição anterior abaixo de todos os controles do equalizador, que exigia rolagem e tornava o recurso pouco visível.
+- Indicador agora distingue sessão conectada de recebimento real de amostras FFT/waveform.

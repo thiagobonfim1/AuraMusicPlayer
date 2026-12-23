@@ -34,6 +34,7 @@ internal fun LiveAudioVisualizer(
     var spectrum by remember { mutableStateOf(List(40) { 0f }) }
     var waveform by remember { mutableStateOf(List(96) { 0f }) }
     var available by remember(audioSessionId, isPlaying, permissionGranted) { mutableStateOf(false) }
+    var receivedData by remember(audioSessionId, isPlaying, permissionGranted) { mutableStateOf(false) }
     var failure by remember(audioSessionId, isPlaying, permissionGranted) { mutableStateOf<String?>(null) }
 
     DisposableEffect(audioSessionId, isPlaying, permissionGranted) {
@@ -68,7 +69,7 @@ internal fun LiveAudioVisualizer(
                             val sourceIndex = (index.toFloat() / 95f * (data.size - 1)).toInt()
                             ((data[sourceIndex].toInt() and 0xFF) - 128) / 128f
                         }
-                        mainHandler.post { if (active) waveform = points }
+                        mainHandler.post { if (active) { waveform = points; receivedData = true } }
                     }
 
                     override fun onFftDataCapture(
@@ -86,11 +87,12 @@ internal fun LiveAudioVisualizer(
                             val magnitude = hypot(real.toFloat(), imaginary.toFloat())
                             (ln(1f + magnitude) / ln(181f)).coerceIn(0f, 1f)
                         }
-                        mainHandler.post { if (active) spectrum = values }
+                        mainHandler.post { if (active) { spectrum = values; receivedData = true } }
                     }
                 }, (Visualizer.getMaxCaptureRate() / 2).coerceAtLeast(1), true, true)
                 instance.enabled = true
                 available = true
+                receivedData = false
                 failure = null
             } catch (error: Throwable) {
                 available = false
@@ -118,7 +120,7 @@ internal fun LiveAudioVisualizer(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("VISUALIZADOR AO VIVO", color = Color(0xFFB69CFF), style = MaterialTheme.typography.labelMedium,
+            Text("AURA • VISUALIZADOR", color = Color(0xFFB69CFF), style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             FilterChip(
                 selected = mode == VisualizerMode.SPECTRUM,
@@ -170,8 +172,13 @@ internal fun LiveAudioVisualizer(
             }
         }
         Text(
-            if (available) "Captura vinculada à sessão de reprodução" else (failure ?: "Sem sinal de áudio"),
-            color = Color(0xFFAAA4B8), style = MaterialTheme.typography.labelSmall
+            when {
+                !available -> failure ?: "Sem sinal de áudio"
+                receivedData -> "Sinal de áudio recebido • sessão $audioSessionId"
+                else -> "Conectado à sessão $audioSessionId • aguardando amostras de áudio"
+            },
+            color = if (receivedData) Color(0xFFB9F6CA) else Color(0xFFAAA4B8),
+            style = MaterialTheme.typography.labelSmall
         )
     }
 }

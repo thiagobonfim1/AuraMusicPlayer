@@ -462,9 +462,23 @@ private fun AudioScreen(audioSessionId: Int, isPlaying: Boolean, visualizerPermi
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        // O visualizador agora é o primeiro elemento da aba Áudio e ocupa uma área de destaque.
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("VISUALIZAÇÃO EM TEMPO REAL", color = Violet, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Text("Sinta o ritmo", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text("Espectro de frequência e forma de onda da música em reprodução.", color = Muted, style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.height(14.dp))
+        LiveAudioVisualizer(
+            audioSessionId = audioSessionId,
+            isPlaying = isPlaying,
+            permissionGranted = visualizerPermissionGranted,
+            modifier = Modifier.fillMaxWidth().height(250.dp)
+        )
+        Spacer(Modifier.height(22.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Equalizador", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                Text("Equalizador", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text("Ajustes aplicados à sessão de áudio ativa", color = Muted)
             }
             Switch(checked = enabled, onCheckedChange = {
@@ -535,18 +549,12 @@ private fun AudioScreen(audioSessionId: Int, isPlaying: Boolean, visualizerPermi
                 putExtra(com.aura.music.playback.AuraPlaybackService.EXTRA_STRENGTH, (it * 1000).toInt())
             }
         }, enabled = enabled)
-        Spacer(Modifier.height(8.dp))
-        LiveAudioVisualizer(
-            audioSessionId = audioSessionId,
-            isPlaying = isPlaying,
-            permissionGranted = visualizerPermissionGranted,
-            modifier = Modifier.fillMaxWidth().height(150.dp)
-        )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(12.dp))
         Text(
-            "O visualizador usa a captura da sessão de áudio em reprodução. A disponibilidade depende do aparelho e da rota de áudio. Os efeitos do equalizador também variam conforme o dispositivo.",
+            "O visualizador captura o sinal da sessão do player. A disponibilidade pode variar conforme o Android, o fabricante e a saída de áudio.",
             color = Muted, style = MaterialTheme.typography.bodySmall
         )
+        Spacer(Modifier.height(24.dp))
     }
 }
 
