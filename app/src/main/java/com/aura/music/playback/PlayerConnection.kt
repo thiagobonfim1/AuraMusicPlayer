@@ -9,6 +9,8 @@ import com.aura.music.model.Track
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class PlayerUiState(
     val title: String = "Nenhuma música selecionada",
@@ -25,12 +27,15 @@ data class PlayerUiState(
 class PlayerConnection(context: Context) {
     private val appContext = context.applicationContext
     @Volatile private var controller: MediaController? = null
+    private val connectMutex = Mutex()
 
     suspend fun connect(): MediaController = withContext(Dispatchers.Main) {
-        controller ?: run {
-            val token = SessionToken(appContext, ComponentName(appContext, AuraPlaybackService::class.java))
-            val future = MediaController.Builder(appContext, token).buildAsync()
-            future.await().also { controller = it }
+        controller ?: connectMutex.withLock {
+            controller ?: run {
+                val token = SessionToken(appContext, ComponentName(appContext, AuraPlaybackService::class.java))
+                val future = MediaController.Builder(appContext, token).buildAsync()
+                future.await().also { controller = it }
+            }
         }
     }
 

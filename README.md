@@ -44,7 +44,8 @@ APK debug esperado: `app/build/outputs/apk/debug/app-debug.apk`.
 - Parser LRC e leitor de arquivos de letras via Storage Access Framework.
 - Atualização de metadados do MediaStore quando permitido.
 - Widget inicial simples.
-- Telas iniciais de áudio e modo automotivo.
+- Visualizador de áudio em tempo real (FFT e waveform), sujeito à permissão e suporte do dispositivo.
+- Tela de modo automotivo com controles ampliados.
 - Testes unitários do parser LRC.
 
 ## Limitações honestas da versão inicial
@@ -54,9 +55,9 @@ Este ZIP é uma base de projeto funcional e extensível, não uma versão final 
 - O equalizador está conectado à sessão do ExoPlayer. Os efeitos nativos variam por fabricante/rota de áudio e devem ser testados em aparelho físico; alguns dispositivos podem não disponibilizar BassBoost ou Virtualizer.
 - Android Auto: o serviço MediaLibraryService e a sessão estão declarados, mas falta implementar catálogo navegável, comandos e validação de qualidade/compatibilidade com o Desktop Head Unit e políticas atuais do Android for Cars. Não considerar Android Auto homologado.
 - Modo automotivo: tela de controles ampliados inicial; não substitui a interface certificada do Android Auto.
-- Visualizador: a tela atual é uma animação ilustrativa, não análise FFT em tempo real do áudio.
-- Waveform: componente ainda não implementado. Uma implementação correta precisa gerar/cachear amostras por arquivo sem bloquear a thread principal.
-- Letras: parser LRC e leitura de arquivo .lrc implementados; sincronização automática com a posição do player ainda precisa ser ligada à UI.
+- Visualizador: implementado com Android `Visualizer`, FFT e waveform em tempo real. Exige permissão `RECORD_AUDIO` e pode ser bloqueado pelo firmware/rota de áudio.
+- Waveform: é captura em tempo real; ainda não existe waveform pré-calculado para o arquivo inteiro.
+- Letras: parser LRC, seleção manual de arquivo separado e destaque sincronizado com a posição do player implementados.
 - Editor: altera metadados indexados pelo MediaStore quando o Android permite; não grava diretamente tags ID3/Vorbis dentro dos arquivos.
 - Widget: widget básico abre o aplicativo; controles remotos de play/pause ainda precisam ser conectados ao serviço.
 - Sem capa embutida, busca de letras online, backup e restauração completos nesta base.
@@ -75,12 +76,12 @@ Esses itens estão explicitamente separados para evitar anunciar funcionalidades
 
 1. Adicionar Gradle Wrapper e validar sync em ambiente Android Studio.
 2. Conectar estado real do MediaController à UI via StateFlow.
-3. Persistir presets do equalizador e validar os efeitos em diferentes aparelhos/rotas de áudio.
-4. Implementar waveform com extração em background e cache.
-5. Sincronizar LRC com posição de reprodução.
-6. Implementar escrita de tags por formato com permissões SAF e testes em cópias.
-7. Completar MediaLibrarySession para Android Auto e validar no DHU.
-8. Implementar RemoteViews actions e atualizar widget com metadados reais.
+3. Implementar estado de reprodução reativo via `StateFlow` e reduzir polling da Activity.
+4. Criar waveform pré-calculado por arquivo com extração em background e cache.
+5. Implementar escrita real de tags ID3/Vorbis por formato, usando SAF e testes em cópias.
+6. Completar o catálogo `MediaLibrarySession` para Android Auto e validar no Desktop Head Unit.
+7. Conectar ações remotas do widget ao serviço e atualizar metadados/capa em tempo real.
+8. Adicionar testes instrumentados de reprodução, permissões, visualizador e efeitos em aparelhos suportados.
 
 ## Licenças
 

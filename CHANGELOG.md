@@ -29,8 +29,12 @@ Validação: alterações preparadas; a compilação Android deve ser confirmada
 - Os efeitos são liberados junto com o serviço e recriados quando a sessão de áudio muda.
 - Os efeitos nativos dependem do suporte do aparelho/firmware e exigem uma sessão de reprodução ativa.
 
-## Etapa 7 — Visualizador musical
-- Adicionado visualizador em tempo real com espectro FFT e waveform capturado da sessão de áudio.
-- Integração com o ID da sessão de áudio exposto pelo PlayerConnection.
-- Ciclo de vida do Android Visualizer vinculado à reprodução e liberação segura do recurso.
-- Letras LRC permanecem independentes e selecionadas manualmente, conforme comportamento funcional informado pelo usuário.
+## Etapa 7 — Visualizador musical (revisão completa)
+- Substituída a animação estática por captura real via Android `Visualizer`.
+- Espectro FFT de 40 barras e modo waveform capturado da sessão ativa.
+- ID da sessão publicado pelo serviço e consultado pelo PlayerConnection, sem depender de propriedade inexistente no MediaController.
+- Permissão RECORD_AUDIO solicitada somente ao abrir a aba Áudio; estados de erro/indisponibilidade são exibidos.
+- Ciclo de vida do Visualizer vinculado à sessão e liberação do recurso ao sair/pausar/trocar sessão.
+- Equalizador agora preserva e reaplica bandas, BassBoost, Virtualizer e estado habilitado ao trocar sessão.
+- Corrigida a liberação do ExoPlayer no encerramento do serviço.
+- Letras LRC permanecem independentes e selecionadas manualmente, com destaque sincronizado.

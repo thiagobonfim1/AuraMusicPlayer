@@ -97,11 +97,9 @@ class AuraPlaybackService : MediaLibraryService() {
         if (effectsReceiverRegistered) runCatching { unregisterReceiver(effectsReceiver) }
         publishAudioSessionId(0)
         audioEffects.release()
-        librarySession?.run {
-            player.release()
-            release()
-        }
+        librarySession?.release()
         librarySession = null
+        if (::player.isInitialized) player.release()
         super.onDestroy()
     }
     companion object {

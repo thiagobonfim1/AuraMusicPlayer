@@ -8,11 +8,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
+import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,7 +26,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -36,7 +39,6 @@ import com.aura.music.lyrics.LyricLine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import com.aura.music.playback.PlayerUiState
-import kotlin.math.sin
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 
@@ -108,9 +110,12 @@ private fun AuraApp(
     var tab by remember { mutableStateOf(0) }
     var message by remember { mutableStateOf("Sua música, sua experiência.") }
     var scanning by remember { mutableStateOf(false) }
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    var audioPermissionGranted by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+    }
     var lyricLines by remember { mutableStateOf<List<LyricLine>>(emptyList()) }
     var lyricFileName by remember { mutableStateOf("Nenhum arquivo LRC selecionado") }
-    val appContext = androidx.compose.ui.platform.LocalContext.current
     val lyricPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching { appContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty() }
@@ -123,6 +128,13 @@ private fun AuraApp(
     val permissions = if (Build.VERSION.SDK_INT >= 33) {
         arrayOf(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
     } else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+
+    val visualizerPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        audioPermissionGranted = granted
+        if (!granted) message = "A permissão de áudio é necessária para exibir o visualizador em tempo real."
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -146,7 +158,10 @@ private fun AuraApp(
             NavigationBar(containerColor = Panel) {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Início") })
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.LibraryMusic, null) }, label = { Text("Biblioteca") })
-                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.Equalizer, null) }, label = { Text("Áudio") })
+                NavigationBarItem(selected = tab == 2, onClick = {
+                    tab = 2
+                    if (!audioPermissionGranted) visualizerPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }, icon = { Icon(Icons.Default.Equalizer, null) }, label = { Text("Áudio") })
                 NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.DirectionsCar, null) }, label = { Text("Carro") })
                 NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Album, null) }, label = { Text("Player") })
                 NavigationBarItem(selected = tab == 5, onClick = { tab = 5 }, icon = { Icon(Icons.Default.Article, null) }, label = { Text("Letras") })
@@ -159,15 +174,29 @@ private fun AuraApp(
                     Text("AURA", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = Violet)
                     Text("MUSIC PLAYER", style = MaterialTheme.typography.labelSmall, color = Muted)
                 }
-                IconButton(onClick = { scanning = true }) { Icon(Icons.Default.Refresh, "Atualizar biblioteca", tint = Color.White) }
+                IconButton(onClick = {
+                    val readPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+                        else Manifest.permission.READ_EXTERNAL_STORAGE
+                    if (ContextCompat.checkSelfPermission(appContext, readPermission) == PackageManager.PERMISSION_GRANTED) {
+                        scanning = true
+                    } else permissionLauncher.launch(permissions)
+                }) { Icon(Icons.Default.Refresh, "Atualizar biblioteca", tint = Color.White) }
             }
             when (tab) {
                 0 -> HomeScreen(tracks, selected, playbackState, message, scanning, onScan = {
-                    if (tracks.isEmpty()) permissionLauncher.launch(permissions) else scanning = true
+                    val readPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+                        else Manifest.permission.READ_EXTERNAL_STORAGE
+                    if (ContextCompat.checkSelfPermission(appContext, readPermission) == PackageManager.PERMISSION_GRANTED) {
+                        scanning = true
+                    } else permissionLauncher.launch(permissions)
                 }, onPlay = { index -> selected = tracks.getOrNull(index); play(tracks, index) },
                     onToggle = toggle, onNext = next, onPrevious = previous)
                 1 -> LibraryScreen(tracks, onPlay = { index -> selected = tracks[index]; play(tracks, index) })
-                2 -> AudioScreen()
+                2 -> AudioScreen(
+                    audioSessionId = playbackState.audioSessionId,
+                    isPlaying = playbackState.isPlaying,
+                    visualizerPermissionGranted = audioPermissionGranted
+                )
                 3 -> CarScreen(onToggle = toggle, onNext = next, onPrevious = previous)
                 4 -> FullPlayerScreen(playbackState, onSeek = seek, onToggle = toggle, onNext = next, onPrevious = previous)
                 else -> LyricsScreen(playbackState, lyricLines, lyricFileName, onChoose = { lyricPicker.launch(arrayOf("text/*", "application/octet-stream")) })
@@ -342,7 +371,11 @@ private fun LyricsScreen(
     onChoose: () -> Unit
 ) {
     val activeIndex = remember(state.positionMs, lines) {
-        lines.indexOfLast { it.timeMs <= state.positionMs }.coerceAtLeast(0)
+        lines.indexOfLast { it.timeMs <= state.positionMs }
+    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(activeIndex, lines) {
+        if (activeIndex >= 0 && activeIndex < lines.size) listState.animateScrollToItem(activeIndex)
     }
     Column(Modifier.fillMaxSize()) {
         Text("Letras sincronizadas", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
@@ -357,7 +390,7 @@ private fun LyricsScreen(
                 Text("Selecione um arquivo .LRC para exibir a letra sincronizada.", color = Muted)
             }
         } else {
-            LazyColumn(contentPadding = PaddingValues(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            LazyColumn(state = listState, contentPadding = PaddingValues(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 items(lines.size) { index ->
                     val active = index == activeIndex
                     Text(
@@ -379,16 +412,19 @@ private fun formatTime(milliseconds: Long): String {
 }
 
 @Composable
-private fun AudioScreen() {
+private fun AudioScreen(audioSessionId: Int, isPlaying: Boolean, visualizerPermissionGranted: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val eqPrefs = remember { context.getSharedPreferences("aura_equalizer_ui", android.content.Context.MODE_PRIVATE) }
     var enabled by remember { mutableStateOf(eqPrefs.getBoolean("enabled", true)) }
     var bass by remember { mutableFloatStateOf(eqPrefs.getFloat("bass", 0.35f)) }
     var space by remember { mutableFloatStateOf(eqPrefs.getFloat("space", 0.20f)) }
     val bandLabels = listOf("60 Hz", "230 Hz", "910 Hz", "3,6 kHz", "14 kHz")
-    val bandValues = remember { mutableStateListOf(0f, 0f, 0f, 0f, 0f) }
-    LaunchedEffect(Unit) {
-        for (i in 0 until 5) bandValues[i] = eqPrefs.getFloat("band_$i", 0f)
+    val bandValues = remember {
+        mutableStateListOf(
+            eqPrefs.getFloat("band_0", 0f), eqPrefs.getFloat("band_1", 0f),
+            eqPrefs.getFloat("band_2", 0f), eqPrefs.getFloat("band_3", 0f),
+            eqPrefs.getFloat("band_4", 0f)
+        )
     }
     val presets = listOf(
         "Flat" to listOf(0, 0, 0, 0, 0),
@@ -404,7 +440,28 @@ private fun AudioScreen() {
         context.sendBroadcast(Intent(action).setPackage(context.packageName).apply(block))
     }
 
-    Column(Modifier.fillMaxSize()) {
+    // Reaplica as preferências guardadas sempre que uma nova sessão de áudio fica ativa.
+    LaunchedEffect(audioSessionId) {
+        if (audioSessionId > 0) {
+            send(com.aura.music.playback.AuraPlaybackService.ACTION_EQ_ENABLE) {
+                putExtra(com.aura.music.playback.AuraPlaybackService.EXTRA_ENABLED, enabled)
+            }
+            send(com.aura.music.playback.AuraPlaybackService.ACTION_EQ_BASS) {
+                putExtra(com.aura.music.playback.AuraPlaybackService.EXTRA_STRENGTH, (bass * 1000).toInt())
+            }
+            send(com.aura.music.playback.AuraPlaybackService.ACTION_EQ_VIRTUALIZER) {
+                putExtra(com.aura.music.playback.AuraPlaybackService.EXTRA_STRENGTH, (space * 1000).toInt())
+            }
+            bandValues.forEachIndexed { index, level ->
+                send(com.aura.music.playback.AuraPlaybackService.ACTION_EQ_BAND) {
+                    putExtra(com.aura.music.playback.AuraPlaybackService.EXTRA_INDEX, index)
+                    putExtra(com.aura.music.playback.AuraPlaybackService.EXTRA_LEVEL, level.toInt())
+                }
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Equalizador", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
@@ -479,32 +536,17 @@ private fun AudioScreen() {
             }
         }, enabled = enabled)
         Spacer(Modifier.height(8.dp))
-        Box(Modifier.fillMaxWidth().height(94.dp).background(Panel, RoundedCornerShape(18.dp)).padding(12.dp)) {
-            SpectrumPreview(Modifier.fillMaxSize())
-        }
+        LiveAudioVisualizer(
+            audioSessionId = audioSessionId,
+            isPlaying = isPlaying,
+            permissionGranted = visualizerPermissionGranted,
+            modifier = Modifier.fillMaxWidth().height(150.dp)
+        )
         Spacer(Modifier.height(8.dp))
         Text(
-            "A disponibilidade e a intensidade dos efeitos dependem do aparelho, da versão do Android e da rota de áudio. Alguns dispositivos oferecem menos bandas físicas; os controles são mapeados para as bandas disponíveis.",
+            "O visualizador usa a captura da sessão de áudio em reprodução. A disponibilidade depende do aparelho e da rota de áudio. Os efeitos do equalizador também variam conforme o dispositivo.",
             color = Muted, style = MaterialTheme.typography.bodySmall
         )
-    }
-}
-
-@Composable
-private fun SpectrumPreview(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val count = 32
-        val gap = size.width / (count * 1.7f)
-        for (i in 0 until count) {
-            val h = size.height * (0.18f + 0.68f * kotlin.math.abs(sin(i * 0.48)).toFloat())
-            val x = i * gap * 1.7f
-            drawRoundRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFFDBBFFF), Color(0xFF7046C6))),
-                topLeft = Offset(x, (size.height - h) / 2),
-                size = androidx.compose.ui.geometry.Size(gap, h),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(gap / 2)
-            )
-        }
     }
 }
 

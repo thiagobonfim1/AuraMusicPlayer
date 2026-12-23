@@ -1,18 +1,21 @@
 # Etapa 7 — Visualizador musical em tempo real
 
-## Implementado
-- Captura de áudio da sessão ativa usando Android `Visualizer`.
-- Espectro de 48 barras baseado nos dados FFT capturados.
-- Modo Waveform baseado nos dados de forma de onda capturados em tempo real.
-- Ativação vinculada à sessão de áudio e ao estado de reprodução.
-- Liberação do recurso ao trocar/encerrar a sessão para evitar vazamentos.
-- Permissão `MODIFY_AUDIO_SETTINGS` declarada.
+## Implementado nesta revisão
+- Visualizador real conectado ao ID da sessão de áudio publicada pelo `AuraPlaybackService`.
+- Modo Espectro com 40 barras calculadas a partir dos dados FFT recebidos pelo Android `Visualizer`.
+- Modo Onda com amostras de waveform capturadas durante a reprodução.
+- Captura ativada somente com faixa em reprodução e permissão concedida.
+- Pedido de `RECORD_AUDIO` somente quando o usuário abre a aba Áudio; a permissão é exigida pela API Android Visualizer para proteger dados de áudio. O app usa a API para visualizar a sessão de reprodução, não para gravar áudio do microfone.
+- Liberação do listener e do objeto `Visualizer` ao sair da tela, pausar/trocar a sessão ou encerrar a composição.
+- Mensagens de estado para ausência de sessão, reprodução pausada, permissão negada e indisponibilidade do efeito no aparelho.
+- Correção adicional no equalizador: bandas, graves, espacialidade e estado ligado/desligado são reaplicados quando o ExoPlayer troca a sessão de áudio.
+- Liberação do ExoPlayer no encerramento do serviço mesmo se a sessão MediaLibrary não tiver sido criada.
 
 ## Limitações conhecidas
-- O Android/fabricante pode bloquear ou limitar a captura do `Visualizer`; nesses aparelhos o visualizador pode não apresentar dados.
-- O modo Waveform desta etapa é a forma de onda capturada em tempo real, não uma análise pré-calculada de todo o arquivo.
-- O `Visualizer` fornece uma visualização aproximada do áudio e não deve ser usado para medição acústica.
+- O Android/fabricante pode bloquear ou limitar o efeito `Visualizer`; nesses aparelhos a tela informa que a captura está indisponível.
+- O modo Onda mostra amostras recebidas em tempo real, não uma análise pré-calculada de todo o arquivo.
+- A captura é parcial e de baixa qualidade por definição da API Android; não é medição acústica nem gravação de áudio.
 - As letras LRC continuam em arquivo separado e a seleção manual permanece igual à Etapa 6.
 
 ## Validação
-A compilação deve ser executada no GitHub Actions (`testDebugUnitTest` e `assembleDebug`). Ainda não há confirmação de build Android neste pacote.
+O código foi revisado estaticamente e o pacote foi conferido. Esta sessão não dispõe de um Android SDK/Gradle executável para confirmar compilação real. A validação final deve ocorrer no GitHub Actions com `testDebugUnitTest` e `assembleDebug`, seguida de teste em aparelho físico.
