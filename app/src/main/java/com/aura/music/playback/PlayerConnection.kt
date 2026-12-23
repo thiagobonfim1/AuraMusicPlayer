@@ -73,7 +73,8 @@ class PlayerConnection(context: Context) {
             durationMs = duration,
             isPlaying = c.isPlaying,
             hasItem = item != null,
-            audioSessionId = c.audioSessionId
+            audioSessionId = appContext.getSharedPreferences("aura_playback", Context.MODE_PRIVATE)
+                .getInt("audio_session_id", 0)
         )
     }
 

@@ -54,9 +54,11 @@ class AuraPlaybackService : MediaLibraryService() {
             )
             setHandleAudioBecomingNoisy(true)
         }
+        publishAudioSessionId(player.audioSessionId)
         attachAudioEffects(player.audioSessionId)
         player.addListener(object : androidx.media3.common.Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                publishAudioSessionId(audioSessionId)
                 attachAudioEffects(audioSessionId)
             }
         })
@@ -82,12 +84,18 @@ class AuraPlaybackService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
         librarySession
 
+    private fun publishAudioSessionId(sessionId: Int) {
+        getSharedPreferences("aura_playback", Context.MODE_PRIVATE)
+            .edit().putInt("audio_session_id", sessionId).apply()
+    }
+
     private fun attachAudioEffects(sessionId: Int) {
         if (sessionId > 0) audioEffects.attach(sessionId)
     }
 
     override fun onDestroy() {
         if (effectsReceiverRegistered) runCatching { unregisterReceiver(effectsReceiver) }
+        publishAudioSessionId(0)
         audioEffects.release()
         librarySession?.run {
             player.release()
