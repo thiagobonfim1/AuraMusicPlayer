@@ -84,3 +84,8 @@ Validação: alterações preparadas; a compilação Android deve ser confirmada
 - Estado dos filtros de artista, álbum e ano preservado ao navegar entre abas.
 - Adicionado botão para limpar todos os filtros de uma vez.
 - Permite iniciar a reprodução tocando em uma música do resultado filtrado.
+
+## 1.5.0 — Etapa 12
+- Busca instantânea na tela Listas por título, artista e álbum.
+- Busca preservada ao navegar entre abas e combinável com os filtros existentes.
+- Editor de metadados MediaStore para título, artista, álbum e ano.

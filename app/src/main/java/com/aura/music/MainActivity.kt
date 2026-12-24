@@ -38,6 +38,7 @@ import com.aura.music.data.AuraPlayerStore
 import com.aura.music.data.PlaylistRepository
 import com.aura.music.model.AuraPlaylist
 import com.aura.music.library.M3uPlaylistCodec
+import com.aura.music.library.MetadataEditor
 import com.aura.music.model.Track
 import com.aura.music.playback.PlayerConnection
 import com.aura.music.lyrics.LrcParser
@@ -210,6 +211,7 @@ private fun AuraApp(
     var playlistArtist by rememberSaveable { mutableStateOf("Todos") }
     var playlistAlbum by rememberSaveable { mutableStateOf("Todos") }
     var playlistYear by rememberSaveable { mutableStateOf("Todos") }
+    var playlistSearch by rememberSaveable { mutableStateOf("") }
     var message by remember { mutableStateOf("Sua música, sua experiência.") }
     var scanning by remember { mutableStateOf(false) }
     val appContext = androidx.compose.ui.platform.LocalContext.current
@@ -319,6 +321,12 @@ private fun AuraApp(
                     artist = playlistArtist, onArtistChange = { playlistArtist = it },
                     album = playlistAlbum, onAlbumChange = { playlistAlbum = it },
                     year = playlistYear, onYearChange = { playlistYear = it },
+                    searchQuery = playlistSearch, onSearchQueryChange = { playlistSearch = it },
+                    onEditTrack = { track, title, artist, album, year ->
+                        val updated = MetadataEditor(appContext).updateLibraryMetadata(track.uri, title, artist, album, year)
+                        if (updated) lifecycleScope.launch { tracks = runCatching { scan() }.getOrElse { tracks } }
+                        updated
+                    },
                     onPlayTrack = { track ->
                         val index = tracks.indexOfFirst { it.id == track.id }
                         if (index >= 0) play(tracks, index)
@@ -438,6 +446,8 @@ private fun PlaylistScreen(
     artist: String, onArtistChange: (String) -> Unit,
     album: String, onAlbumChange: (String) -> Unit,
     year: String, onYearChange: (String) -> Unit,
+    searchQuery: String, onSearchQueryChange: (String) -> Unit,
+    onEditTrack: (Track, String, String, String, Int) -> Boolean,
     onPlayTrack: (Track) -> Unit,
     onPlayPlaylist: (AuraPlaylist) -> Unit,
     onCreatePlaylist: (String, List<Long>) -> Unit, onDeletePlaylist: (String) -> Unit,
@@ -445,6 +455,7 @@ private fun PlaylistScreen(
 ) {
     var showNameDialog by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("Minha playlist") }
+    var editingTrack by remember { mutableStateOf<Track?>(null) }
 
     // As opções disponíveis respeitam os filtros já aplicados, mas a seleção atual
     // continua guardada no estado da tela principal.
@@ -460,8 +471,13 @@ private fun PlaylistScreen(
         listOf("Todos") + tracks.filter { (artist == "Todos" || it.artist == artist) && (album == "Todos" || it.album == album) }
             .map { it.year }.filter { it > 0 }.distinct().sortedDescending().map { it.toString() }
     }
-    val filtered = remember(tracks, artist, album, year) {
-        tracks.filter { (artist == "Todos" || it.artist == artist) && (album == "Todos" || it.album == album) && (year == "Todos" || it.year.toString() == year) }
+    val filtered = remember(tracks, artist, album, year, searchQuery) {
+        tracks.filter { track ->
+            (artist == "Todos" || track.artist == artist) &&
+            (album == "Todos" || track.album == album) &&
+            (year == "Todos" || track.year.toString() == year) &&
+            (searchQuery.isBlank() || track.title.contains(searchQuery.trim(), true) || track.artist.contains(searchQuery.trim(), true) || track.album.contains(searchQuery.trim(), true))
+        }
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -470,6 +486,13 @@ private fun PlaylistScreen(
         }
         Spacer(Modifier.height(10.dp))
         Text("FILTRAR BIBLIOTECA", color = Violet, style = MaterialTheme.typography.labelMedium)
+        OutlinedTextField(
+            value = searchQuery, onValueChange = onSearchQueryChange,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
+            singleLine = true, leadingIcon = { Icon(Icons.Default.Search, null) },
+            placeholder = { Text("Buscar música por nome, artista ou álbum") },
+            trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { onSearchQueryChange("") }) { Icon(Icons.Default.Close, "Limpar busca") } }
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             FilterDropdown("Artista", artist, artists, onArtistChange, Modifier.weight(1f))
             FilterDropdown("Álbum", album, albums, onAlbumChange, Modifier.weight(1f))
@@ -477,8 +500,8 @@ private fun PlaylistScreen(
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("${filtered.size} músicas correspondentes", color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            TextButton(onClick = { onArtistChange("Todos"); onAlbumChange("Todos"); onYearChange("Todos") },
-                enabled = artist != "Todos" || album != "Todos" || year != "Todos") {
+            TextButton(onClick = { onArtistChange("Todos"); onAlbumChange("Todos"); onYearChange("Todos"); onSearchQueryChange("") },
+                enabled = artist != "Todos" || album != "Todos" || year != "Todos" || searchQuery.isNotBlank()) {
                 Icon(Icons.Default.Clear, null); Spacer(Modifier.width(4.dp)); Text("Limpar filtros")
             }
         }
@@ -492,7 +515,12 @@ private fun PlaylistScreen(
             Text("Nenhuma música corresponde aos filtros. Experimente limpar ou alterar os filtros.", color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 12.dp))
         } else {
             LazyColumn(Modifier.heightIn(max = 220.dp), contentPadding = PaddingValues(bottom = 6.dp)) {
-                items(filtered, key = { it.id }) { track -> TrackRow(track, onClick = { onPlayTrack(track) }) }
+                items(filtered, key = { it.id }) { track ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { TrackRow(track, onClick = { onPlayTrack(track) }) }
+                        IconButton(onClick = { editingTrack = track }) { Icon(Icons.Default.Edit, "Editar informações da música", tint = Muted) }
+                    }
+                }
             }
         }
         Divider(color = Muted.copy(alpha = 0.25f), modifier = Modifier.padding(vertical = 6.dp))
@@ -509,6 +537,11 @@ private fun PlaylistScreen(
                 }
             }
         }
+        editingTrack?.let { track -> TrackMetadataDialog(track = track, onDismiss = { editingTrack = null }, onSave = { title, artistName, albumName, trackYear ->
+            val ok = onEditTrack(track, title, artistName, albumName, trackYear)
+            if (ok) editingTrack = null
+            ok
+        }) }
         if (showNameDialog) AlertDialog(
             onDismissRequest = { showNameDialog = false },
             title = { Text("Nova playlist") },
@@ -517,6 +550,42 @@ private fun PlaylistScreen(
             dismissButton = { TextButton(onClick = { showNameDialog = false }) { Text("Cancelar") } }
         )
     }
+}
+
+@Composable
+private fun TrackMetadataDialog(
+    track: Track,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, Int) -> Boolean
+) {
+    var title by remember(track.id) { mutableStateOf(track.title) }
+    var artist by remember(track.id) { mutableStateOf(track.artist) }
+    var album by remember(track.id) { mutableStateOf(track.album) }
+    var year by remember(track.id) { mutableStateOf(if (track.year > 0) track.year.toString() else "") }
+    var error by remember(track.id) { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Editar informações") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("As alterações são gravadas na biblioteca do Android quando o dispositivo permite.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(title, { title = it }, label = { Text("Título") }, singleLine = true)
+                OutlinedTextField(artist, { artist = it }, label = { Text("Artista") }, singleLine = true)
+                OutlinedTextField(album, { album = it }, label = { Text("Álbum") }, singleLine = true)
+                OutlinedTextField(year, { year = it.filter(Char::isDigit).take(4) }, label = { Text("Ano") }, singleLine = true)
+                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val parsedYear = year.toIntOrNull() ?: 0
+                if (title.isBlank() || artist.isBlank() || album.isBlank()) error = "Preencha título, artista e álbum."
+                else if (onSave(title, artist, album, parsedYear)) onDismiss()
+                else error = "Não foi possível gravar. O Android pode exigir autorização para editar este arquivo."
+            }) { Text("Salvar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+    )
 }
 
 @Composable

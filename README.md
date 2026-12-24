@@ -176,3 +176,7 @@ Consulte `ETAPA_11_BIBLIOTECA_PLAYLISTS_M3U8.md` para os filtros combinados, pla
 
 ### Atualização 1.4.1 — filtros pesquisáveis
 Os filtros de Artista, Álbum e Ano possuem pesquisa digitável dentro dos menus. As opções são reduzidas enquanto o usuário digita e a biblioteca atualiza os resultados assim que uma opção é selecionada. As listas de opções também acompanham os demais filtros ativos. Consulte `ETAPA_11_1_FILTROS_PESQUISAVEIS.md`.
+
+
+## Etapa 12 — Busca e edição de metadados
+A tela Listas agora permite pesquisar músicas por nome, artista ou álbum em tempo real, combinando a pesquisa com os filtros de artista/álbum/ano. Também há uma ação de edição dos metadados indexados pelo MediaStore. A escrita efetiva depende das permissões e regras do Android; isso não equivale ainda à edição binária universal de tags ID3/Vorbis. Consulte `ETAPA_12_BUSCA_E_EDITOR_METADADOS.md`.
