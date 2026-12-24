@@ -172,3 +172,7 @@ A navegação agora inclui a tela **Fila**, com reprodução direta, reposiciona
 
 ## Etapa 11 — Biblioteca e playlists
 Consulte `ETAPA_11_BIBLIOTECA_PLAYLISTS_M3U8.md` para os filtros combinados, playlists, importação/exportação M3U8 e limitações de compartilhamento entre dispositivos.
+
+
+### Atualização 1.4.1 — filtros pesquisáveis
+Os filtros de Artista, Álbum e Ano possuem pesquisa digitável dentro dos menus. As opções são reduzidas enquanto o usuário digita e a biblioteca atualiza os resultados assim que uma opção é selecionada. As listas de opções também acompanham os demais filtros ativos. Consulte `ETAPA_11_1_FILTROS_PESQUISAVEIS.md`.

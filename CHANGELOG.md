@@ -71,3 +71,9 @@ Validação: alterações preparadas; a compilação Android deve ser confirmada
 - Reprodução de playlists e adição de playlists à fila atual.
 - Importação/exportação M3U/M3U8 em UTF-8 e compartilhamento pelo Android Sharesheet.
 - Correspondência de faixas por ID/URI/caminho e fallback por título, artista e álbum.
+
+
+## 1.4.1 — Filtros pesquisáveis
+- Pesquisa digitável nos menus de Artista, Álbum e Ano, com atualização instantânea das opções.
+- Seleção aplica o filtro imediatamente e atualiza os resultados.
+- Opções dependentes dos demais filtros ativos.

@@ -431,9 +431,19 @@ private fun PlaylistScreen(
     var year by remember { mutableStateOf("Todos") }
     var showNameDialog by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("Minha playlist") }
-    val artists = remember(tracks) { listOf("Todos") + tracks.map { it.artist }.filter { it.isNotBlank() }.distinct().sorted() }
-    val albums = remember(tracks, artist) { listOf("Todos") + tracks.filter { artist == "Todos" || it.artist == artist }.map { it.album }.filter { it.isNotBlank() }.distinct().sorted() }
-    val years = remember(tracks) { listOf("Todos") + tracks.map { it.year }.filter { it > 0 }.distinct().sortedDescending().map { it.toString() } }
+    // Cada lista de opções acompanha os outros filtros ativos, evitando opções sem resultados.
+    val artists = remember(tracks, album, year) {
+        listOf("Todos") + tracks.filter { (album == "Todos" || it.album == album) && (year == "Todos" || it.year.toString() == year) }
+            .map { it.artist }.filter { it.isNotBlank() }.distinct().sorted()
+    }
+    val albums = remember(tracks, artist, year) {
+        listOf("Todos") + tracks.filter { (artist == "Todos" || it.artist == artist) && (year == "Todos" || it.year.toString() == year) }
+            .map { it.album }.filter { it.isNotBlank() }.distinct().sorted()
+    }
+    val years = remember(tracks, artist, album) {
+        listOf("Todos") + tracks.filter { (artist == "Todos" || it.artist == artist) && (album == "Todos" || it.album == album) }
+            .map { it.year }.filter { it > 0 }.distinct().sortedDescending().map { it.toString() }
+    }
     val filtered = remember(tracks, artist, album, year) {
         tracks.filter { (artist == "Todos" || it.artist == artist) && (album == "Todos" || it.album == album) && (year == "Todos" || it.year.toString() == year) }
     }
@@ -445,7 +455,7 @@ private fun PlaylistScreen(
         Spacer(Modifier.height(10.dp))
         Text("FILTRAR BIBLIOTECA", color = Violet, style = MaterialTheme.typography.labelMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            FilterDropdown("Artista", artist, artists, { artist = it; if (it != "Todos" && album !in (listOf("Todos") + tracks.filter { t -> t.artist == it }.map { t -> t.album })) album = "Todos" }, Modifier.weight(1f))
+            FilterDropdown("Artista", artist, artists, { artist = it; if (it != "Todos" && album !in (listOf("Todos") + tracks.filter { t -> t.artist == it && (year == "Todos" || t.year.toString() == year) }.map { t -> t.album })) album = "Todos" }, Modifier.weight(1f))
             FilterDropdown("Álbum", album, albums, { album = it }, Modifier.weight(1f))
             FilterDropdown("Ano", year, years, { year = it }, Modifier.weight(0.8f))
         }
@@ -478,15 +488,67 @@ private fun PlaylistScreen(
 }
 
 @Composable
-private fun FilterDropdown(label: String, selected: String, options: List<String>, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun FilterDropdown(
+    label: String,
+    selected: String,
+    options: List<String>,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
     var expanded by remember { mutableStateOf(false) }
+    var query by remember(expanded) { mutableStateOf("") }
+    val matchingOptions = remember(options, query) {
+        if (query.isBlank()) options
+        else options.filter { it.contains(query.trim(), ignoreCase = true) }
+    }
     Box(modifier) {
-        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp)) {
+        OutlinedButton(
+            onClick = { expanded = true },
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp)
+        ) {
             Text(if (selected == "Todos") label else selected, maxLines = 1, style = MaterialTheme.typography.labelSmall)
             Icon(Icons.Default.ArrowDropDown, null)
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.heightIn(max = 320.dp)) {
-            options.forEach { option -> DropdownMenuItem(text = { Text(option, maxLines = 1) }, onClick = { onSelect(option); expanded = false }) }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false; query = "" },
+            modifier = Modifier.widthIn(min = 190.dp, max = 280.dp).heightIn(max = 360.dp)
+        ) {
+            // A lista é filtrada em tempo real enquanto o usuário digita.
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                singleLine = true,
+                placeholder = { Text("Buscar $label…") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Pesquisar $label") },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Limpar pesquisa")
+                        }
+                    }
+                }
+            )
+            if (matchingOptions.isEmpty()) {
+                DropdownMenuItem(
+                    text = { Text("Nenhuma opção encontrada", color = Muted) },
+                    onClick = {},
+                    enabled = false
+                )
+            } else {
+                matchingOptions.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option, maxLines = 1) },
+                        onClick = {
+                            onSelect(option)
+                            query = ""
+                            expanded = false
+                        }
+                    )
+                }
+            }
         }
     }
 }
