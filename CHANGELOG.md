@@ -77,3 +77,10 @@ Validação: alterações preparadas; a compilação Android deve ser confirmada
 - Pesquisa digitável nos menus de Artista, Álbum e Ano, com atualização instantânea das opções.
 - Seleção aplica o filtro imediatamente e atualiza os resultados.
 - Opções dependentes dos demais filtros ativos.
+
+
+## 1.4.2
+- Corrigido resultado vazio visual na tela de filtros: músicas compatíveis agora aparecem imediatamente.
+- Estado dos filtros de artista, álbum e ano preservado ao navegar entre abas.
+- Adicionado botão para limpar todos os filtros de uma vez.
+- Permite iniciar a reprodução tocando em uma música do resultado filtrado.

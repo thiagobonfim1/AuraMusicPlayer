@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -204,7 +205,11 @@ private fun AuraApp(
 ) {
     var tracks by remember(initialTracks) { mutableStateOf(initialTracks) }
     var selected by remember { mutableStateOf<Track?>(null) }
-    var tab by remember { mutableStateOf(0) }
+    var tab by rememberSaveable { mutableStateOf(0) }
+    // Mantém os filtros ao navegar entre abas e após recriação da Activity.
+    var playlistArtist by rememberSaveable { mutableStateOf("Todos") }
+    var playlistAlbum by rememberSaveable { mutableStateOf("Todos") }
+    var playlistYear by rememberSaveable { mutableStateOf("Todos") }
     var message by remember { mutableStateOf("Sua música, sua experiência.") }
     var scanning by remember { mutableStateOf(false) }
     val appContext = androidx.compose.ui.platform.LocalContext.current
@@ -311,6 +316,13 @@ private fun AuraApp(
                 5 -> LyricsScreen(playbackState, lyricLines, lyricFileName, onChoose = { lyricPicker.launch(arrayOf("text/*", "application/octet-stream")) })
                 6 -> PlaylistScreen(
                     tracks = tracks, playlists = playlists,
+                    artist = playlistArtist, onArtistChange = { playlistArtist = it },
+                    album = playlistAlbum, onAlbumChange = { playlistAlbum = it },
+                    year = playlistYear, onYearChange = { playlistYear = it },
+                    onPlayTrack = { track ->
+                        val index = tracks.indexOfFirst { it.id == track.id }
+                        if (index >= 0) play(tracks, index)
+                    },
                     onPlayPlaylist = onPlayPlaylist, onCreatePlaylist = onCreatePlaylist,
                     onDeletePlaylist = onDeletePlaylist, onImport = onPickImportPlaylist,
                     onExport = onExportPlaylist
@@ -422,16 +434,20 @@ private fun LibraryScreen(
 
 @Composable
 private fun PlaylistScreen(
-    tracks: List<Track>, playlists: List<AuraPlaylist>, onPlayPlaylist: (AuraPlaylist) -> Unit,
+    tracks: List<Track>, playlists: List<AuraPlaylist>,
+    artist: String, onArtistChange: (String) -> Unit,
+    album: String, onAlbumChange: (String) -> Unit,
+    year: String, onYearChange: (String) -> Unit,
+    onPlayTrack: (Track) -> Unit,
+    onPlayPlaylist: (AuraPlaylist) -> Unit,
     onCreatePlaylist: (String, List<Long>) -> Unit, onDeletePlaylist: (String) -> Unit,
     onImport: () -> Unit, onExport: (AuraPlaylist) -> Unit
 ) {
-    var artist by remember { mutableStateOf("Todos") }
-    var album by remember { mutableStateOf("Todos") }
-    var year by remember { mutableStateOf("Todos") }
     var showNameDialog by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("Minha playlist") }
-    // Cada lista de opções acompanha os outros filtros ativos, evitando opções sem resultados.
+
+    // As opções disponíveis respeitam os filtros já aplicados, mas a seleção atual
+    // continua guardada no estado da tela principal.
     val artists = remember(tracks, album, year) {
         listOf("Todos") + tracks.filter { (album == "Todos" || it.album == album) && (year == "Todos" || it.year.toString() == year) }
             .map { it.artist }.filter { it.isNotBlank() }.distinct().sorted()
@@ -455,15 +471,31 @@ private fun PlaylistScreen(
         Spacer(Modifier.height(10.dp))
         Text("FILTRAR BIBLIOTECA", color = Violet, style = MaterialTheme.typography.labelMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            FilterDropdown("Artista", artist, artists, { artist = it; if (it != "Todos" && album !in (listOf("Todos") + tracks.filter { t -> t.artist == it && (year == "Todos" || t.year.toString() == year) }.map { t -> t.album })) album = "Todos" }, Modifier.weight(1f))
-            FilterDropdown("Álbum", album, albums, { album = it }, Modifier.weight(1f))
-            FilterDropdown("Ano", year, years, { year = it }, Modifier.weight(0.8f))
+            FilterDropdown("Artista", artist, artists, onArtistChange, Modifier.weight(1f))
+            FilterDropdown("Álbum", album, albums, onAlbumChange, Modifier.weight(1f))
+            FilterDropdown("Ano", year, years, onYearChange, Modifier.weight(0.8f))
         }
-        Text("${filtered.size} músicas correspondentes", color = Muted, style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("${filtered.size} músicas correspondentes", color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            TextButton(onClick = { onArtistChange("Todos"); onAlbumChange("Todos"); onYearChange("Todos") },
+                enabled = artist != "Todos" || album != "Todos" || year != "Todos") {
+                Icon(Icons.Default.Clear, null); Spacer(Modifier.width(4.dp)); Text("Limpar filtros")
+            }
+        }
         Button(onClick = { playlistName = "${if (artist != "Todos") artist else "Seleção"}${if (year != "Todos") " $year" else ""}"; showNameDialog = true }, enabled = filtered.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.PlaylistAdd, null); Spacer(Modifier.width(8.dp)); Text("Criar playlist com resultado dos filtros")
         }
-        Spacer(Modifier.height(10.dp))
+
+        // Resultado aparece imediatamente após qualquer seleção ou alteração da biblioteca.
+        Text("MÚSICAS ENCONTRADAS", color = Violet, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp, bottom = 3.dp))
+        if (filtered.isEmpty()) {
+            Text("Nenhuma música corresponde aos filtros. Experimente limpar ou alterar os filtros.", color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 12.dp))
+        } else {
+            LazyColumn(Modifier.heightIn(max = 220.dp), contentPadding = PaddingValues(bottom = 6.dp)) {
+                items(filtered, key = { it.id }) { track -> TrackRow(track, onClick = { onPlayTrack(track) }) }
+            }
+        }
+        Divider(color = Muted.copy(alpha = 0.25f), modifier = Modifier.padding(vertical = 6.dp))
         Text("SUAS PLAYLISTS", color = Violet, style = MaterialTheme.typography.labelMedium)
         if (playlists.isEmpty()) Text("Crie uma playlist pelos filtros ou importe um arquivo M3U/M3U8.", color = Muted, style = MaterialTheme.typography.bodySmall)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 18.dp)) {

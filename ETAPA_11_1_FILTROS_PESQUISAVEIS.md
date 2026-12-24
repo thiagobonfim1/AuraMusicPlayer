@@ -17,3 +17,11 @@
 
 ## Validação
 A alteração foi revisada estaticamente. Execute `testDebugUnitTest` e `assembleDebug` no Android Studio ou GitHub Actions e teste os menus em um aparelho, inclusive com listas longas e teclado aberto.
+
+
+## Correção 1.4.2 — resultados imediatos e persistência dos filtros
+- Estado de Artista, Álbum e Ano movido para `AuraApp` e guardado com `rememberSaveable`, evitando perda ao sair da aba Listas e voltar ou recriar a Activity.
+- A tela de Listas agora apresenta imediatamente as músicas que correspondem aos filtros ativos.
+- Tocar em uma música do resultado inicia sua reprodução.
+- Adicionado botão **Limpar filtros**, que restaura Artista, Álbum e Ano para Todos.
+- Mensagem explícita quando nenhum resultado corresponde à combinação escolhida.
