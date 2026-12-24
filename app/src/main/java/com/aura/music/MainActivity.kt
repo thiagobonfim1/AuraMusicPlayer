@@ -324,7 +324,7 @@ private fun AuraApp(
                     searchQuery = playlistSearch, onSearchQueryChange = { playlistSearch = it },
                     onEditTrack = { track, title, artist, album, year ->
                         val updated = MetadataEditor(appContext).updateLibraryMetadata(track.uri, title, artist, album, year)
-                        if (updated) lifecycleScope.launch { tracks = runCatching { scan() }.getOrElse { tracks } }
+                        if (updated) scanning = true
                         updated
                     },
                     onPlayTrack = { track ->
