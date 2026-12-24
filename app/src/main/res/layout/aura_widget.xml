@@ -3,11 +3,11 @@
     android:layout_height="match_parent"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:padding="12dp"
+    android:padding="10dp"
     android:background="#171522">
     <ImageView
-        android:layout_width="42dp"
-        android:layout_height="42dp"
+        android:layout_width="38dp"
+        android:layout_height="38dp"
         android:src="@android:drawable/ic_media_play"
         android:tint="#B99CFF"
         android:contentDescription="AURA Music" />
@@ -16,16 +16,24 @@
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:orientation="vertical"
-        android:paddingStart="12dp">
+        android:paddingStart="10dp">
         <TextView android:id="@+id/widget_title" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:text="AURA Music"
             android:textColor="#FFFFFF" android:textStyle="bold" android:maxLines="1" />
         <TextView android:id="@+id/widget_artist" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:text="Abra o aplicativo para reproduzir"
+            android:layout_height="wrap_content" android:text="Nenhuma música em reprodução"
             android:textColor="#B8B4C5" android:maxLines="1" />
     </LinearLayout>
-    <ImageButton android:id="@+id/widget_play" android:layout_width="48dp"
+    <ImageButton android:id="@+id/widget_previous" android:layout_width="40dp"
+        android:layout_height="48dp" android:background="@android:color/transparent"
+        android:src="@android:drawable/ic_media_previous" android:tint="#FFFFFF"
+        android:contentDescription="Faixa anterior" />
+    <ImageButton android:id="@+id/widget_play" android:layout_width="44dp"
         android:layout_height="48dp" android:background="@android:color/transparent"
         android:src="@android:drawable/ic_media_play" android:tint="#FFFFFF"
-        android:contentDescription="Abrir AURA Music" />
+        android:contentDescription="Reproduzir ou pausar" />
+    <ImageButton android:id="@+id/widget_next" android:layout_width="40dp"
+        android:layout_height="48dp" android:background="@android:color/transparent"
+        android:src="@android:drawable/ic_media_next" android:tint="#FFFFFF"
+        android:contentDescription="Próxima faixa" />
 </LinearLayout>

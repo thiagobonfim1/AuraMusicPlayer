@@ -5,6 +5,17 @@ import android.content.Intent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import com.aura.music.library.MusicRepository
+import com.aura.music.model.Track
+import com.aura.music.widget.AuraWidgetProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import android.os.Build
 import com.aura.music.audio.EqualizerController
 import androidx.media3.common.AudioAttributes
@@ -22,6 +33,8 @@ class AuraPlaybackService : MediaLibraryService() {
     private lateinit var player: ExoPlayer
     private val audioEffects = EqualizerController()
     private var effectsReceiverRegistered = false
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var libraryTracks: List<Track> = emptyList()
 
     private val effectsReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -55,8 +68,24 @@ class AuraPlaybackService : MediaLibraryService() {
             setHandleAudioBecomingNoisy(true)
         }
         publishAudioSessionId(player.audioSessionId)
+        libraryTracks = runCatching { MusicRepository(this).loadCache() }.getOrDefault(emptyList())
+        // Atualiza o cache em segundo plano; callbacks do MediaBrowser nunca fazem varredura de disco.
+        val audioPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+            else Manifest.permission.READ_EXTERNAL_STORAGE
+        if (ContextCompat.checkSelfPermission(this, audioPermission) == PackageManager.PERMISSION_GRANTED) {
+            serviceScope.launch {
+                libraryTracks = runCatching { MusicRepository(this@AuraPlaybackService).scan() }
+                    .getOrDefault(libraryTracks)
+                librarySession?.notifyChildrenChanged(AuraLibraryCallback.ROOT_ID, 2, null)
+                librarySession?.notifyChildrenChanged(AuraLibraryCallback.ALL_TRACKS_ID, libraryTracks.size, null)
+                librarySession?.notifyChildrenChanged(AuraLibraryCallback.ARTISTS_ID,
+                    libraryTracks.map { it.artist }.distinctBy { it.lowercase() }.size, null)
+            }
+        }
         attachAudioEffects(player.audioSessionId)
         player.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) = updateWidget()
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = updateWidget()
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 publishAudioSessionId(audioSessionId)
                 attachAudioEffects(audioSessionId)
@@ -77,12 +106,34 @@ class AuraPlaybackService : MediaLibraryService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         librarySession = MediaLibrarySession.Builder(
-            this, player, object : MediaLibrarySession.Callback {}
+            this, player, AuraLibraryCallback { libraryTracks }
         ).setSessionActivity(pendingIntent).build()
+        updateWidget()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
         librarySession
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_WIDGET_TOGGLE -> if (player.isPlaying) player.pause() else player.play()
+            ACTION_WIDGET_NEXT -> player.seekToNextMediaItem()
+            ACTION_WIDGET_PREVIOUS -> player.seekToPreviousMediaItem()
+        }
+        updateWidget()
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    private fun updateWidget() {
+        if (!::player.isInitialized) return
+        val metadata = player.currentMediaItem?.mediaMetadata
+        AuraWidgetProvider.refresh(
+            this,
+            metadata?.title?.toString()?.takeIf { it.isNotBlank() } ?: "AURA Music",
+            metadata?.artist?.toString()?.takeIf { it.isNotBlank() } ?: "Nenhuma música em reprodução",
+            player.isPlaying
+        )
+    }
 
     private fun publishAudioSessionId(sessionId: Int) {
         getSharedPreferences("aura_playback", Context.MODE_PRIVATE)
@@ -96,6 +147,7 @@ class AuraPlaybackService : MediaLibraryService() {
     override fun onDestroy() {
         if (effectsReceiverRegistered) runCatching { unregisterReceiver(effectsReceiver) }
         publishAudioSessionId(0)
+        serviceScope.cancel()
         audioEffects.release()
         librarySession?.release()
         librarySession = null
@@ -113,5 +165,8 @@ class AuraPlaybackService : MediaLibraryService() {
         const val EXTRA_STRENGTH = "strength"
         const val EXTRA_ENABLED = "enabled"
         const val EXTRA_LEVELS = "levels"
+        const val ACTION_WIDGET_TOGGLE = "com.aura.music.action.WIDGET_TOGGLE"
+        const val ACTION_WIDGET_NEXT = "com.aura.music.action.WIDGET_NEXT"
+        const val ACTION_WIDGET_PREVIOUS = "com.aura.music.action.WIDGET_PREVIOUS"
     }
 }

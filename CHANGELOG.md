@@ -43,3 +43,11 @@ Validação: alterações preparadas; a compilação Android deve ser confirmada
 - Visualizador movido para o topo da aba Áudio, com painel ampliado de 250 dp e título em destaque.
 - Removida a posição anterior abaixo de todos os controles do equalizador, que exigia rolagem e tornava o recurso pouco visível.
 - Indicador agora distingue sessão conectada de recebimento real de amostras FFT/waveform.
+
+## Etapa 8 — Android Auto e widget funcional
+- Implementada árvore de biblioteca Media3 com todas as músicas, artistas e pesquisa.
+- Adicionada declaração de compatibilidade Android Auto no Manifest e `automotive_app_desc.xml`.
+- Catálogo usa cache e atualiza MediaStore em segundo plano.
+- Widget ganhou controles reais de faixa anterior, play/pause e próxima faixa.
+- Widget reflete título, artista e estado de reprodução.
+- Versão do app atualizada para 1.1.0 (versionCode 2).

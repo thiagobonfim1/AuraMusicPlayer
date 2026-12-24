@@ -145,3 +145,6 @@ Veja `ETAPA_6_LETRAS.md`. A aba Letras permite selecionar um arquivo LRC local e
 ## Etapa 7 — Visualizador musical
 
 Consulte `ETAPA_7_VISUALIZADOR.md` para detalhes do espectro FFT e waveform em tempo real. As letras LRC continuam sendo selecionadas manualmente em arquivo separado, conforme o fluxo funcional da Etapa 6.
+
+## Etapa 8 — Android Auto e widget
+Consulte `ETAPA_8_ANDROID_AUTO_WIDGET.md` para a implementação do catálogo MediaLibraryService, navegação por artistas, pesquisa, controles do widget e roteiro de validação em Android Auto.
