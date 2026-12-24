@@ -64,3 +64,10 @@ Validação: alterações preparadas; a compilação Android deve ser confirmada
 - Adicionadas ações para tocar faixa, tocar a seguir, mover, remover e limpar fila.
 - Adicionados modos de aleatório e repetição (off/todas/uma).
 - Persistência de shuffle/repeat e preservação de itens repetidos na fila salva.
+
+## 1.4.0 — Etapa 11
+- Biblioteca com filtros cumulativos por artista, álbum e ano.
+- Criação e persistência local de playlists.
+- Reprodução de playlists e adição de playlists à fila atual.
+- Importação/exportação M3U/M3U8 em UTF-8 e compartilhamento pelo Android Sharesheet.
+- Correspondência de faixas por ID/URI/caminho e fallback por título, artista e álbum.

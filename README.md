@@ -169,3 +169,6 @@ As etapas são um roteiro de desenvolvimento; recursos dependentes de permissõe
 ## Etapa 10 — Fila avançada
 
 A navegação agora inclui a tela **Fila**, com reprodução direta, reposicionamento, tocar a seguir, remoção, limpeza, aleatório e repetição. A ordem e os modos de reprodução são gravados junto ao estado de retomada. Consulte `ETAPA_10_FILA_AVANCADA.md` para o roteiro de validação.
+
+## Etapa 11 — Biblioteca e playlists
+Consulte `ETAPA_11_BIBLIOTECA_PLAYLISTS_M3U8.md` para os filtros combinados, playlists, importação/exportação M3U8 e limitações de compartilhamento entre dispositivos.

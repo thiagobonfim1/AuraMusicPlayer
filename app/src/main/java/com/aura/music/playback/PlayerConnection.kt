@@ -65,6 +65,17 @@ class PlayerConnection(context: Context) {
         c.play()
     }
 
+    suspend fun addToQueue(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        val items = tracks.map { track ->
+            MediaItem.Builder().setUri(track.uri).setMediaId(track.id.toString())
+                .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder()
+                    .setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album)
+                    .setArtworkUri(track.albumArtUri).build()).build()
+        }
+        connect().addMediaItems(items)
+    }
+
     suspend fun toggle() { connect().let { if (it.isPlaying) it.pause() else it.play() } }
     suspend fun next() { connect().seekToNextMediaItem() }
     suspend fun previous() { connect().seekToPreviousMediaItem() }

@@ -34,6 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.aura.music.library.MusicRepository
 import com.aura.music.data.AuraPlayerStore
+import com.aura.music.data.PlaylistRepository
+import com.aura.music.model.AuraPlaylist
+import com.aura.music.library.M3uPlaylistCodec
 import com.aura.music.model.Track
 import com.aura.music.playback.PlayerConnection
 import com.aura.music.lyrics.LrcParser
@@ -53,6 +56,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var repository: MusicRepository
     private lateinit var player: PlayerConnection
     private lateinit var playerStore: AuraPlayerStore
+    private lateinit var playlistRepository: PlaylistRepository
+    private var playlists by mutableStateOf<List<AuraPlaylist>>(emptyList())
+    private var pendingExportText: String? = null
     private var playbackState by mutableStateOf(PlayerUiState())
     private var cachedTracks by mutableStateOf<List<Track>>(emptyList())
     private var favoriteIds by mutableStateOf<Set<Long>>(emptySet())
@@ -63,6 +69,8 @@ class MainActivity : ComponentActivity() {
         repository = MusicRepository(this)
         player = PlayerConnection(this)
         playerStore = AuraPlayerStore(this)
+        playlistRepository = PlaylistRepository(this)
+        playlists = playlistRepository.all()
         lifecycleScope.launch {
             val cached = repository.loadCache()
             if (cached.isNotEmpty()) cachedTracks = cached
@@ -81,6 +89,29 @@ class MainActivity : ComponentActivity() {
                 delay(500)
             }
         }
+        val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri ->
+            val content = pendingExportText
+            if (uri != null && content != null) runCatching {
+                requireNotNull(contentResolver.openOutputStream(uri)) { "Não foi possível abrir o arquivo de destino" }.bufferedWriter(Charsets.UTF_8).use { it.write(content) }
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "audio/x-mpegurl"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    clipData = android.content.ClipData.newUri(contentResolver, "Playlist AURA", uri)
+                }
+                startActivity(Intent.createChooser(send, "Compartilhar playlist"))
+            }.onFailure { android.widget.Toast.makeText(this, "Falha ao exportar playlist.", android.widget.Toast.LENGTH_LONG).show() }
+            pendingExportText = null
+        }
+        val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) runCatching {
+                val content = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val imported = M3uPlaylistCodec.import(content, cachedTracks, uri.lastPathSegment ?: "Playlist importada")
+                playlistRepository.upsertImported(imported.name, imported.trackIds)
+                playlists = playlistRepository.all()
+                android.widget.Toast.makeText(this, "Importadas ${imported.trackIds.size} músicas; ${imported.unresolved.size} não localizadas.", android.widget.Toast.LENGTH_LONG).show()
+            }.onFailure { android.widget.Toast.makeText(this, "Não foi possível importar a playlist.", android.widget.Toast.LENGTH_LONG).show() }
+        }
         setContent {
             AuraTheme {
                 AuraApp(
@@ -88,6 +119,25 @@ class MainActivity : ComponentActivity() {
                     initialTracks = cachedTracks,
                     favoriteIds = favoriteIds,
                     historyIds = historyIds,
+                    playlists = playlists,
+                    onPickImportPlaylist = { importLauncher.launch(arrayOf("audio/x-mpegurl", "application/vnd.apple.mpegurl", "text/plain", "*/*")) },
+                    onPlayPlaylist = { playlist ->
+                        val byId = cachedTracks.associateBy { it.id }
+                        val list = playlist.trackIds.mapNotNull { byId[it] }
+                        if (list.isNotEmpty()) lifecycleScope.launch { runCatching { player.playQueue(list, 0) } }
+                    },
+                    onAddPlaylist = { playlist ->
+                        val byId = cachedTracks.associateBy { it.id }
+                        val list = playlist.trackIds.mapNotNull { byId[it] }
+                        if (list.isNotEmpty()) lifecycleScope.launch { runCatching { player.addToQueue(list) } }
+                    },
+                    onCreatePlaylist = { name, ids -> playlistRepository.create(name, ids); playlists = playlistRepository.all() },
+                    onDeletePlaylist = { id -> playlistRepository.delete(id); playlists = playlistRepository.all() },
+                    onExportPlaylist = { playlist ->
+                        val text = M3uPlaylistCodec.export(playlist, cachedTracks)
+                        pendingExportText = text
+                        exportLauncher.launch("${playlist.name.replace(Regex("[^A-Za-z0-9_-]"), "_")}.m3u8")
+                    },
                     onFavoriteToggle = { id ->
                         playerStore.toggleFavorite(id)
                         favoriteIds = playerStore.favorites()
@@ -130,6 +180,13 @@ private fun AuraApp(
     initialTracks: List<Track>,
     favoriteIds: Set<Long>,
     historyIds: List<Long>,
+    playlists: List<AuraPlaylist>,
+    onPickImportPlaylist: () -> Unit,
+    onPlayPlaylist: (AuraPlaylist) -> Unit,
+    onAddPlaylist: (AuraPlaylist) -> Unit,
+    onCreatePlaylist: (String, List<Long>) -> Unit,
+    onDeletePlaylist: (String) -> Unit,
+    onExportPlaylist: (AuraPlaylist) -> Unit,
     onFavoriteToggle: (Long) -> Unit,
     seek: (Long) -> Unit,
     scan: suspend () -> List<Track>,
@@ -205,7 +262,8 @@ private fun AuraApp(
                 NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.DirectionsCar, null) }, label = { Text("Carro") })
                 NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Album, null) }, label = { Text("Player") })
                 NavigationBarItem(selected = tab == 5, onClick = { tab = 5 }, icon = { Icon(Icons.Default.Article, null) }, label = { Text("Letras") })
-                NavigationBarItem(selected = tab == 6, onClick = { tab = 6 }, icon = { Icon(Icons.Default.QueueMusic, null) }, label = { Text("Fila") })
+                NavigationBarItem(selected = tab == 6, onClick = { tab = 6 }, icon = { Icon(Icons.Default.PlaylistPlay, null) }, label = { Text("Listas") })
+                NavigationBarItem(selected = tab == 7, onClick = { tab = 7 }, icon = { Icon(Icons.Default.QueueMusic, null) }, label = { Text("Fila") })
             }
         }
     ) { padding ->
@@ -236,6 +294,7 @@ private fun AuraApp(
                     tracks = tracks,
                     favoriteIds = favoriteIds,
                     historyIds = historyIds,
+                    onOpenPlaylistFilters = { tab = 6 },
                     onFavoriteToggle = onFavoriteToggle,
                     onPlay = { track ->
                         val index = tracks.indexOfFirst { it.id == track.id }
@@ -250,9 +309,17 @@ private fun AuraApp(
                 3 -> CarScreen(onToggle = toggle, onNext = next, onPrevious = previous)
                 4 -> FullPlayerScreen(playbackState, onSeek = seek, onToggle = toggle, onNext = next, onPrevious = previous)
                 5 -> LyricsScreen(playbackState, lyricLines, lyricFileName, onChoose = { lyricPicker.launch(arrayOf("text/*", "application/octet-stream")) })
+                6 -> PlaylistScreen(
+                    tracks = tracks, playlists = playlists,
+                    onPlayPlaylist = onPlayPlaylist, onCreatePlaylist = onCreatePlaylist,
+                    onDeletePlaylist = onDeletePlaylist, onImport = onPickImportPlaylist,
+                    onExport = onExportPlaylist
+                )
                 else -> QueueScreen(
                     state = playbackState,
                     onPlay = queuePlay,
+                    playlists = playlists,
+                    onAddPlaylist = onAddPlaylist,
                     onMove = queueMove,
                     onRemove = queueRemove,
                     onPlayNext = queuePlayNext,
@@ -326,25 +393,20 @@ private fun HomeScreen(
 
 @Composable
 private fun LibraryScreen(
-    tracks: List<Track>,
-    favoriteIds: Set<Long>,
-    historyIds: List<Long>,
-    onFavoriteToggle: (Long) -> Unit,
-    onPlay: (Track) -> Unit
+    tracks: List<Track>, favoriteIds: Set<Long>, historyIds: List<Long>,
+    onOpenPlaylistFilters: () -> Unit,
+    onFavoriteToggle: (Long) -> Unit, onPlay: (Track) -> Unit
 ) {
     var filter by remember { mutableStateOf(0) }
-    val historyTracks = remember(tracks, historyIds) {
-        val byId = tracks.associateBy { it.id }
-        historyIds.mapNotNull { byId[it] }
-    }
-    val visibleTracks = when (filter) {
-        1 -> tracks.filter { it.id in favoriteIds }
-        2 -> historyTracks
-        else -> tracks
-    }
+    val historyTracks = remember(tracks, historyIds) { val byId = tracks.associateBy { it.id }; historyIds.mapNotNull { byId[it] } }
+    val visibleTracks = when (filter) { 1 -> tracks.filter { it.id in favoriteIds }; 2 -> historyTracks; else -> tracks }
     Column(Modifier.fillMaxSize()) {
         Text("Biblioteca", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
         Text("${tracks.size} faixas encontradas", color = Muted)
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = onOpenPlaylistFilters, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.FilterList, null); Spacer(Modifier.width(8.dp)); Text("Filtrar por artista, álbum e ano / criar playlist")
+        }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = filter == 0, onClick = { filter = 0 }, label = { Text("Todas") })
@@ -352,24 +414,79 @@ private fun LibraryScreen(
             FilterChip(selected = filter == 2, onClick = { filter = 2 }, label = { Text("Recentes") })
         }
         Spacer(Modifier.height(8.dp))
-        if (visibleTracks.isEmpty()) {
-            Text(
-                when (filter) {
-                    1 -> "Toque no coração de uma música para adicioná-la aos favoritos."
-                    2 -> "As músicas reproduzidas aparecerão aqui."
-                    else -> "Volte ao Início e permita a leitura das músicas."
-                }, color = Muted
-            )
-        }
         LazyColumn(contentPadding = PaddingValues(bottom = 20.dp)) {
-            items(visibleTracks, key = { it.id }) { track ->
-                TrackRow(
-                    track,
-                    onClick = { onPlay(track) },
-                    isFavorite = track.id in favoriteIds,
-                    onFavoriteToggle = { onFavoriteToggle(track.id) }
-                )
+            items(visibleTracks, key = { it.id }) { track -> TrackRow(track, onClick = { onPlay(track) }, isFavorite = track.id in favoriteIds, onFavoriteToggle = { onFavoriteToggle(track.id) }) }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistScreen(
+    tracks: List<Track>, playlists: List<AuraPlaylist>, onPlayPlaylist: (AuraPlaylist) -> Unit,
+    onCreatePlaylist: (String, List<Long>) -> Unit, onDeletePlaylist: (String) -> Unit,
+    onImport: () -> Unit, onExport: (AuraPlaylist) -> Unit
+) {
+    var artist by remember { mutableStateOf("Todos") }
+    var album by remember { mutableStateOf("Todos") }
+    var year by remember { mutableStateOf("Todos") }
+    var showNameDialog by remember { mutableStateOf(false) }
+    var playlistName by remember { mutableStateOf("Minha playlist") }
+    val artists = remember(tracks) { listOf("Todos") + tracks.map { it.artist }.filter { it.isNotBlank() }.distinct().sorted() }
+    val albums = remember(tracks, artist) { listOf("Todos") + tracks.filter { artist == "Todos" || it.artist == artist }.map { it.album }.filter { it.isNotBlank() }.distinct().sorted() }
+    val years = remember(tracks) { listOf("Todos") + tracks.map { it.year }.filter { it > 0 }.distinct().sortedDescending().map { it.toString() } }
+    val filtered = remember(tracks, artist, album, year) {
+        tracks.filter { (artist == "Todos" || it.artist == artist) && (album == "Todos" || it.album == album) && (year == "Todos" || it.year.toString() == year) }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text("Biblioteca e playlists", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold); Text("Filtros combinados e listas pessoais", color = Muted) }
+            IconButton(onClick = onImport) { Icon(Icons.Default.FileOpen, "Importar M3U8", tint = Violet) }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("FILTRAR BIBLIOTECA", color = Violet, style = MaterialTheme.typography.labelMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            FilterDropdown("Artista", artist, artists, { artist = it; if (it != "Todos" && album !in (listOf("Todos") + tracks.filter { t -> t.artist == it }.map { t -> t.album })) album = "Todos" }, Modifier.weight(1f))
+            FilterDropdown("Álbum", album, albums, { album = it }, Modifier.weight(1f))
+            FilterDropdown("Ano", year, years, { year = it }, Modifier.weight(0.8f))
+        }
+        Text("${filtered.size} músicas correspondentes", color = Muted, style = MaterialTheme.typography.bodySmall)
+        Button(onClick = { playlistName = "${if (artist != "Todos") artist else "Seleção"}${if (year != "Todos") " $year" else ""}"; showNameDialog = true }, enabled = filtered.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.PlaylistAdd, null); Spacer(Modifier.width(8.dp)); Text("Criar playlist com resultado dos filtros")
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("SUAS PLAYLISTS", color = Violet, style = MaterialTheme.typography.labelMedium)
+        if (playlists.isEmpty()) Text("Crie uma playlist pelos filtros ou importe um arquivo M3U/M3U8.", color = Muted, style = MaterialTheme.typography.bodySmall)
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 18.dp)) {
+            items(playlists, key = { it.id }) { list ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(Panel, RoundedCornerShape(14.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.QueueMusic, null, tint = Violet)
+                    Column(Modifier.weight(1f).padding(horizontal = 9.dp)) { Text(list.name, fontWeight = FontWeight.SemiBold, maxLines = 1); Text("${list.trackIds.size} faixas", color = Muted, style = MaterialTheme.typography.bodySmall) }
+                    IconButton(onClick = { onPlayPlaylist(list) }) { Icon(Icons.Default.PlayArrow, "Reproduzir playlist", tint = Violet) }
+                    IconButton(onClick = { onExport(list) }) { Icon(Icons.Default.Share, "Exportar e compartilhar", tint = Muted) }
+                    IconButton(onClick = { onDeletePlaylist(list.id) }) { Icon(Icons.Default.DeleteOutline, "Excluir playlist", tint = Muted) }
+                }
             }
+        }
+        if (showNameDialog) AlertDialog(
+            onDismissRequest = { showNameDialog = false },
+            title = { Text("Nova playlist") },
+            text = { OutlinedTextField(value = playlistName, onValueChange = { playlistName = it }, label = { Text("Nome da playlist") }, singleLine = true) },
+            confirmButton = { TextButton(onClick = { onCreatePlaylist(playlistName, filtered.map { it.id }); showNameDialog = false }) { Text("Criar") } },
+            dismissButton = { TextButton(onClick = { showNameDialog = false }) { Text("Cancelar") } }
+        )
+    }
+}
+
+@Composable
+private fun FilterDropdown(label: String, selected: String, options: List<String>, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier) {
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp)) {
+            Text(if (selected == "Todos") label else selected, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+            Icon(Icons.Default.ArrowDropDown, null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.heightIn(max = 320.dp)) {
+            options.forEach { option -> DropdownMenuItem(text = { Text(option, maxLines = 1) }, onClick = { onSelect(option); expanded = false }) }
         }
     }
 }
@@ -412,6 +529,8 @@ private fun TrackRow(
 @Composable
 private fun QueueScreen(
     state: PlayerUiState,
+    playlists: List<AuraPlaylist>,
+    onAddPlaylist: (AuraPlaylist) -> Unit,
     onPlay: (Int) -> Unit,
     onMove: (Int, Int) -> Unit,
     onRemove: (Int) -> Unit,
@@ -420,11 +539,15 @@ private fun QueueScreen(
     onShuffle: () -> Unit,
     onRepeat: () -> Unit
 ) {
+    var showPlaylistPicker by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Fila de reprodução", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text("${state.queue.size} músicas na fila", color = Muted)
+            }
+            IconButton(onClick = { showPlaylistPicker = true }, enabled = playlists.isNotEmpty()) {
+                Icon(Icons.Default.PlaylistAdd, "Adicionar playlist à fila", tint = Violet)
             }
             IconButton(onClick = onShuffle) {
                 Icon(Icons.Default.Shuffle, "Aleatório", tint = if (state.shuffleEnabled) Violet else Muted)
@@ -480,6 +603,23 @@ private fun QueueScreen(
                 }
             }
         }
+        if (showPlaylistPicker) AlertDialog(
+            onDismissRequest = { showPlaylistPicker = false },
+            title = { Text("Adicionar playlist à fila") },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    playlists.forEach { playlist ->
+                        TextButton(onClick = { onAddPlaylist(playlist); showPlaylistPicker = false }, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(playlist.name, color = Color.White)
+                                Text("${playlist.trackIds.size} músicas", color = Muted, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPlaylistPicker = false }) { Text("Fechar") } }
+        )
     }
 }
 
