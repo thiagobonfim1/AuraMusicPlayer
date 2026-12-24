@@ -109,6 +109,8 @@ class AuraPlaybackService : MediaLibraryService() {
             }
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = savePlaybackState()
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = savePlaybackState()
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = savePlaybackState()
+            override fun onRepeatModeChanged(repeatMode: Int) = savePlaybackState()
             override fun onPositionDiscontinuity(
                 oldPosition: androidx.media3.common.Player.PositionInfo,
                 newPosition: androidx.media3.common.Player.PositionInfo,
@@ -170,10 +172,18 @@ class AuraPlaybackService : MediaLibraryService() {
     private fun restorePlaybackState() {
         if (playbackRestored) return
         val snapshot = playerStore.playbackSnapshot()
-        if (snapshot.queueIds.isEmpty() || libraryTracks.isEmpty()) return
+        if (libraryTracks.isEmpty()) return
+        if (snapshot.queueIds.isEmpty()) {
+            playbackRestored = true
+            return
+        }
         val byId = libraryTracks.associateBy { it.id }
         val restored = snapshot.queueIds.mapNotNull { byId[it] }
-        if (restored.isEmpty()) return
+        if (restored.isEmpty()) {
+            playbackRestored = true
+            playerStore.savePlayback(emptyList(), 0, 0L, false, snapshot.shuffleEnabled, snapshot.repeatMode)
+            return
+        }
         val currentId = snapshot.queueIds.getOrNull(snapshot.currentIndex)
         val restoredIndex = restored.indexOfFirst { it.id == currentId }.takeIf { it >= 0 } ?: 0
         val items = restored.map { track ->
@@ -186,6 +196,8 @@ class AuraPlaybackService : MediaLibraryService() {
                 .build()
         }
         player.setMediaItems(items, restoredIndex, snapshot.positionMs)
+        player.shuffleModeEnabled = snapshot.shuffleEnabled
+        player.repeatMode = snapshot.repeatMode
         playbackRestored = true
         player.prepare()
         if (snapshot.playWhenReady) player.play()
@@ -194,11 +206,14 @@ class AuraPlaybackService : MediaLibraryService() {
 
     private fun savePlaybackState() {
         if (!::player.isInitialized || !::playerStore.isInitialized) return
+        if (player.mediaItemCount == 0 && !playbackRestored) return
         val queueIds = (0 until player.mediaItemCount).mapNotNull { index ->
             player.getMediaItemAt(index).mediaId.let(::trackIdFromMediaId)
         }
-        if (queueIds.isEmpty()) return
-        playerStore.savePlayback(queueIds, player.currentMediaItemIndex, player.currentPosition, player.playWhenReady)
+        playerStore.savePlayback(
+            queueIds, player.currentMediaItemIndex, player.currentPosition, player.playWhenReady,
+            player.shuffleModeEnabled, player.repeatMode
+        )
     }
 
     private fun updateWidget() {

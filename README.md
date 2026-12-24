@@ -165,3 +165,7 @@ Consulte `ETAPA_9_PERSISTENCIA.md` para limitações e roteiro de teste. A persi
 - **Etapa 15 — Backup e estabilidade:** exportar/importar favoritos e configurações, ampliar testes e preparar uma versão de distribuição.
 
 As etapas são um roteiro de desenvolvimento; recursos dependentes de permissões, formatos de mídia ou aprovação do Android Auto precisarão ser validados em aparelhos reais.
+
+## Etapa 10 — Fila avançada
+
+A navegação agora inclui a tela **Fila**, com reprodução direta, reposicionamento, tocar a seguir, remoção, limpeza, aleatório e repetição. A ordem e os modos de reprodução são gravados junto ao estado de retomada. Consulte `ETAPA_10_FILA_AVANCADA.md` para o roteiro de validação.

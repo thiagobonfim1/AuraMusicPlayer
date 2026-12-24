@@ -58,3 +58,9 @@ Validação: alterações preparadas; a compilação Android deve ser confirmada
 - Filtros Todas/Favoritas/Recentes na Biblioteca.
 - Favoritas e Tocadas recentemente no catálogo MediaLibraryService.
 - Atualização contínua da tela a partir do cache local da biblioteca.
+
+## [1.3.0] - Etapa 10
+- Adicionada tela dedicada para fila de reprodução.
+- Adicionadas ações para tocar faixa, tocar a seguir, mover, remover e limpar fila.
+- Adicionados modos de aleatório e repetição (off/todas/uma).
+- Persistência de shuffle/repeat e preservação de itens repetidos na fila salva.

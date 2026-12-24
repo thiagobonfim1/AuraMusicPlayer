@@ -25,14 +25,16 @@ class AuraPlayerStore(context: Context) {
         writeIds(KEY_HISTORY, updated)
     }
 
-    @Synchronized fun savePlayback(queueIds: List<Long>, currentIndex: Int, positionMs: Long, playWhenReady: Boolean) {
-        val safeQueue = queueIds.filter { it > 0L }.distinct()
+    @Synchronized fun savePlayback(queueIds: List<Long>, currentIndex: Int, positionMs: Long, playWhenReady: Boolean, shuffleEnabled: Boolean = false, repeatMode: Int = 0) {
+        val safeQueue = queueIds.filter { it > 0L }
         val safeIndex = if (safeQueue.isEmpty()) 0 else currentIndex.coerceIn(0, safeQueue.lastIndex)
         prefs.edit()
             .putString(KEY_QUEUE, JSONArray(safeQueue).toString())
             .putInt(KEY_INDEX, safeIndex)
             .putLong(KEY_POSITION, positionMs.coerceAtLeast(0L))
             .putBoolean(KEY_PLAY_WHEN_READY, playWhenReady)
+            .putBoolean(KEY_SHUFFLE, shuffleEnabled)
+            .putInt(KEY_REPEAT, repeatMode)
             .apply()
     }
 
@@ -42,7 +44,9 @@ class AuraPlayerStore(context: Context) {
             queueIds = queue,
             currentIndex = prefs.getInt(KEY_INDEX, 0).coerceIn(0, (queue.size - 1).coerceAtLeast(0)),
             positionMs = prefs.getLong(KEY_POSITION, 0L).coerceAtLeast(0L),
-            playWhenReady = prefs.getBoolean(KEY_PLAY_WHEN_READY, false)
+            playWhenReady = prefs.getBoolean(KEY_PLAY_WHEN_READY, false),
+            shuffleEnabled = prefs.getBoolean(KEY_SHUFFLE, false),
+            repeatMode = prefs.getInt(KEY_REPEAT, 0)
         )
     }
 
@@ -59,7 +63,9 @@ class AuraPlayerStore(context: Context) {
         val queueIds: List<Long>,
         val currentIndex: Int,
         val positionMs: Long,
-        val playWhenReady: Boolean
+        val playWhenReady: Boolean,
+        val shuffleEnabled: Boolean,
+        val repeatMode: Int
     )
 
     companion object {
@@ -69,6 +75,8 @@ class AuraPlayerStore(context: Context) {
         private const val KEY_INDEX = "queue_index"
         private const val KEY_POSITION = "position_ms"
         private const val KEY_PLAY_WHEN_READY = "play_when_ready"
+        private const val KEY_SHUFFLE = "shuffle_enabled"
+        private const val KEY_REPEAT = "repeat_mode"
         private const val MAX_HISTORY = 100
     }
 }

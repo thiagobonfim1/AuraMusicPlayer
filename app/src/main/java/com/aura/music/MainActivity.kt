@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -97,7 +98,14 @@ class MainActivity : ComponentActivity() {
                     play = { tracks, index -> lifecycleScope.launch { runCatching { player.playQueue(tracks, index) } } },
                     toggle = { lifecycleScope.launch { runCatching { player.toggle() } } },
                     next = { lifecycleScope.launch { runCatching { player.next() } } },
-                    previous = { lifecycleScope.launch { runCatching { player.previous() } } }
+                    previous = { lifecycleScope.launch { runCatching { player.previous() } } },
+                    queuePlay = { index -> lifecycleScope.launch { runCatching { player.playQueueIndex(index) } } },
+                    queueMove = { from, to -> lifecycleScope.launch { runCatching { player.moveQueueItem(from, to) } } },
+                    queueRemove = { index -> lifecycleScope.launch { runCatching { player.removeQueueItem(index) } } },
+                    queuePlayNext = { index -> lifecycleScope.launch { runCatching { player.playNext(index) } } },
+                    queueClear = { lifecycleScope.launch { runCatching { player.clearQueue() } } },
+                    shuffleToggle = { lifecycleScope.launch { runCatching { player.toggleShuffle() } } },
+                    repeatCycle = { lifecycleScope.launch { runCatching { player.cycleRepeat() } } }
                 )
             }
         }
@@ -128,7 +136,14 @@ private fun AuraApp(
     play: (List<Track>, Int) -> Unit,
     toggle: () -> Unit,
     next: () -> Unit,
-    previous: () -> Unit
+    previous: () -> Unit,
+    queuePlay: (Int) -> Unit,
+    queueMove: (Int, Int) -> Unit,
+    queueRemove: (Int) -> Unit,
+    queuePlayNext: (Int) -> Unit,
+    queueClear: () -> Unit,
+    shuffleToggle: () -> Unit,
+    repeatCycle: () -> Unit
 ) {
     var tracks by remember(initialTracks) { mutableStateOf(initialTracks) }
     var selected by remember { mutableStateOf<Track?>(null) }
@@ -190,6 +205,7 @@ private fun AuraApp(
                 NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.DirectionsCar, null) }, label = { Text("Carro") })
                 NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Album, null) }, label = { Text("Player") })
                 NavigationBarItem(selected = tab == 5, onClick = { tab = 5 }, icon = { Icon(Icons.Default.Article, null) }, label = { Text("Letras") })
+                NavigationBarItem(selected = tab == 6, onClick = { tab = 6 }, icon = { Icon(Icons.Default.QueueMusic, null) }, label = { Text("Fila") })
             }
         }
     ) { padding ->
@@ -233,7 +249,17 @@ private fun AuraApp(
                 )
                 3 -> CarScreen(onToggle = toggle, onNext = next, onPrevious = previous)
                 4 -> FullPlayerScreen(playbackState, onSeek = seek, onToggle = toggle, onNext = next, onPrevious = previous)
-                else -> LyricsScreen(playbackState, lyricLines, lyricFileName, onChoose = { lyricPicker.launch(arrayOf("text/*", "application/octet-stream")) })
+                5 -> LyricsScreen(playbackState, lyricLines, lyricFileName, onChoose = { lyricPicker.launch(arrayOf("text/*", "application/octet-stream")) })
+                else -> QueueScreen(
+                    state = playbackState,
+                    onPlay = queuePlay,
+                    onMove = queueMove,
+                    onRemove = queueRemove,
+                    onPlayNext = queuePlayNext,
+                    onClear = queueClear,
+                    onShuffle = shuffleToggle,
+                    onRepeat = repeatCycle
+                )
             }
         }
     }
@@ -382,6 +408,80 @@ private fun TrackRow(
     }
 }
 
+
+@Composable
+private fun QueueScreen(
+    state: PlayerUiState,
+    onPlay: (Int) -> Unit,
+    onMove: (Int, Int) -> Unit,
+    onRemove: (Int) -> Unit,
+    onPlayNext: (Int) -> Unit,
+    onClear: () -> Unit,
+    onShuffle: () -> Unit,
+    onRepeat: () -> Unit
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Fila de reprodução", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("${state.queue.size} músicas na fila", color = Muted)
+            }
+            IconButton(onClick = onShuffle) {
+                Icon(Icons.Default.Shuffle, "Aleatório", tint = if (state.shuffleEnabled) Violet else Muted)
+            }
+            IconButton(onClick = onRepeat) {
+                val repeatIcon = if (state.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
+                Icon(repeatIcon, "Modo de repetição", tint = if (state.repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF) Violet else Muted)
+            }
+            IconButton(onClick = onClear, enabled = state.queue.isNotEmpty()) {
+                Icon(Icons.Default.DeleteSweep, "Limpar fila", tint = Muted)
+            }
+        }
+        Text(
+            when (state.repeatMode) {
+                androidx.media3.common.Player.REPEAT_MODE_ONE -> "Repetir música atual"
+                androidx.media3.common.Player.REPEAT_MODE_ALL -> "Repetir fila"
+                else -> "Repetição desativada"
+            }, color = Muted, style = MaterialTheme.typography.labelSmall
+        )
+        Spacer(Modifier.height(12.dp))
+        if (state.queue.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.QueueMusic, null, tint = Muted, modifier = Modifier.size(54.dp))
+                    Spacer(Modifier.height(10.dp))
+                    Text("Sua fila está vazia", color = Muted)
+                    Text("Escolha músicas na Biblioteca para começar.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        } else {
+            LazyColumn(contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                itemsIndexed(state.queue, key = { index, item -> "$index-${item.mediaId}" }) { index, item ->
+                    Row(
+                        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).clickable { onPlay(index) }.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AlbumArtwork(item.artworkUri, Modifier.size(48.dp), RoundedCornerShape(10.dp))
+                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                            Text(item.title, color = if (item.isCurrent) Violet else Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(if (item.isCurrent) "Tocando agora · ${item.artist}" else item.artist, color = Muted, maxLines = 1, style = MaterialTheme.typography.bodySmall)
+                        }
+                        IconButton(onClick = { onPlayNext(index) }) { Icon(Icons.Default.SkipNext, "Tocar a seguir", tint = Violet) }
+                        Column {
+                            IconButton(onClick = { if (index > 0) onMove(index, index - 1) }, enabled = index > 0, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Default.KeyboardArrowUp, "Mover para cima", tint = if (index > 0) Color.White else Muted)
+                            }
+                            IconButton(onClick = { if (index < state.queue.lastIndex) onMove(index, index + 1) }, enabled = index < state.queue.lastIndex, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Default.KeyboardArrowDown, "Mover para baixo", tint = if (index < state.queue.lastIndex) Color.White else Muted)
+                            }
+                        }
+                        IconButton(onClick = { onRemove(index) }) { Icon(Icons.Default.Close, "Remover da fila", tint = Muted) }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun FullPlayerScreen(

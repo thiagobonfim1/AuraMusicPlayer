@@ -12,6 +12,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+data class QueueTrackUi(val mediaId: String, val title: String, val artist: String, val artworkUri: android.net.Uri?, val isCurrent: Boolean)
+
 data class PlayerUiState(
     val title: String = "Nenhuma música selecionada",
     val artist: String = "Escolha uma faixa da biblioteca",
@@ -21,7 +23,11 @@ data class PlayerUiState(
     val durationMs: Long = 0L,
     val isPlaying: Boolean = false,
     val hasItem: Boolean = false,
-    val audioSessionId: Int = 0
+    val audioSessionId: Int = 0,
+    val queue: List<QueueTrackUi> = emptyList(),
+    val currentIndex: Int = 0,
+    val shuffleEnabled: Boolean = false,
+    val repeatMode: Int = androidx.media3.common.Player.REPEAT_MODE_OFF
 )
 
 class PlayerConnection(context: Context) {
@@ -62,6 +68,21 @@ class PlayerConnection(context: Context) {
     suspend fun toggle() { connect().let { if (it.isPlaying) it.pause() else it.play() } }
     suspend fun next() { connect().seekToNextMediaItem() }
     suspend fun previous() { connect().seekToPreviousMediaItem() }
+    suspend fun playQueueIndex(index: Int) { connect().let { c -> if (index in 0 until c.mediaItemCount) { c.seekToDefaultPosition(index); c.play() } } }
+    suspend fun moveQueueItem(from: Int, to: Int) { connect().let { c -> if (from in 0 until c.mediaItemCount && to in 0 until c.mediaItemCount && from != to) c.moveMediaItem(from, to) } }
+    suspend fun removeQueueItem(index: Int) { connect().let { c -> if (index in 0 until c.mediaItemCount) c.removeMediaItem(index) } }
+    suspend fun playNext(trackIndex: Int) {
+        connect().let { c ->
+            val current = c.currentMediaItemIndex
+            if (trackIndex in 0 until c.mediaItemCount && trackIndex != current) {
+                val destination = if (current < 0) 0 else if (trackIndex < current) current else current + 1
+                c.moveMediaItem(trackIndex, destination.coerceAtMost(c.mediaItemCount - 1))
+            }
+        }
+    }
+    suspend fun clearQueue() { connect().clearMediaItems() }
+    suspend fun toggleShuffle() { connect().let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
+    suspend fun cycleRepeat() { connect().let { c -> c.repeatMode = when (c.repeatMode) { androidx.media3.common.Player.REPEAT_MODE_OFF -> androidx.media3.common.Player.REPEAT_MODE_ALL; androidx.media3.common.Player.REPEAT_MODE_ALL -> androidx.media3.common.Player.REPEAT_MODE_ONE; else -> androidx.media3.common.Player.REPEAT_MODE_OFF } } }
     suspend fun seekTo(positionMs: Long) { connect().seekTo(positionMs.coerceAtLeast(0L)) }
 
     suspend fun snapshot(): PlayerUiState {
@@ -79,7 +100,15 @@ class PlayerConnection(context: Context) {
             isPlaying = c.isPlaying,
             hasItem = item != null,
             audioSessionId = appContext.getSharedPreferences("aura_playback", Context.MODE_PRIVATE)
-                .getInt("audio_session_id", 0)
+                .getInt("audio_session_id", 0),
+            queue = (0 until c.mediaItemCount).map { index ->
+                val queued = c.getMediaItemAt(index)
+                val meta = queued.mediaMetadata
+                QueueTrackUi(queued.mediaId, meta.title?.toString() ?: "Faixa sem título", meta.artist?.toString() ?: "Artista desconhecido", meta.artworkUri, index == c.currentMediaItemIndex)
+            },
+            currentIndex = c.currentMediaItemIndex.coerceAtLeast(0),
+            shuffleEnabled = c.shuffleModeEnabled,
+            repeatMode = c.repeatMode
         )
     }
 
