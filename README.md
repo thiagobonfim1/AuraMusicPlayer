@@ -148,3 +148,20 @@ Consulte `ETAPA_7_VISUALIZADOR.md` para detalhes do espectro FFT e waveform em t
 
 ## Etapa 8 — Android Auto e widget
 Consulte `ETAPA_8_ANDROID_AUTO_WIDGET.md` para a implementação do catálogo MediaLibraryService, navegação por artistas, pesquisa, controles do widget e roteiro de validação em Android Auto.
+
+## Etapa 9 — Persistência e retomada
+
+A versão 1.2.0 salva favoritos, histórico (até 100 faixas), fila, índice atual e posição de reprodução no dispositivo. A Biblioteca agora oferece filtros Todas, Favoritas e Recentes. As categorias Favoritas e Tocadas recentemente também são disponibilizadas pelo catálogo MediaLibraryService para clientes compatíveis com Android Auto. O serviço mantém o estado do player atualizado periodicamente e tenta restaurar a fila quando volta a iniciar e as faixas continuam acessíveis.
+
+Consulte `ETAPA_9_PERSISTENCIA.md` para limitações e roteiro de teste. A persistência é local: não há sincronização em nuvem.
+
+## Próximas etapas planejadas
+
+- **Etapa 10 — Gestão avançada da fila:** fila visível, reordenação, remover faixa, tocar a seguir, repetir e aleatório.
+- **Etapa 11 — Editor de tags e capas:** editar título, artista, álbum, gênero e número da faixa; incorporar capa quando o formato e as permissões permitirem.
+- **Etapa 12 — Letras inteligentes:** localizar letras locais, associar arquivos LRC à música e manter a sincronização por faixa.
+- **Etapa 13 — Experiência automotiva:** aprimorar controles grandes, navegação segura e apresentação de metadados no Android Auto.
+- **Etapa 14 — Personalização e acessibilidade:** temas, cores, organização da biblioteca, gestos e opções de acessibilidade.
+- **Etapa 15 — Backup e estabilidade:** exportar/importar favoritos e configurações, ampliar testes e preparar uma versão de distribuição.
+
+As etapas são um roteiro de desenvolvimento; recursos dependentes de permissões, formatos de mídia ou aprovação do Android Auto precisarão ser validados em aparelhos reais.

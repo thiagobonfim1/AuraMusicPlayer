@@ -51,3 +51,10 @@ Validação: alterações preparadas; a compilação Android deve ser confirmada
 - Widget ganhou controles reais de faixa anterior, play/pause e próxima faixa.
 - Widget reflete título, artista e estado de reprodução.
 - Versão do app atualizada para 1.1.0 (versionCode 2).
+
+## 1.2.0 — Etapa 9
+- Persistência local de favoritos, histórico e fila de reprodução.
+- Retomada da faixa, posição e estado de reprodução ao reiniciar o serviço.
+- Filtros Todas/Favoritas/Recentes na Biblioteca.
+- Favoritas e Tocadas recentemente no catálogo MediaLibraryService.
+- Atualização contínua da tela a partir do cache local da biblioteca.

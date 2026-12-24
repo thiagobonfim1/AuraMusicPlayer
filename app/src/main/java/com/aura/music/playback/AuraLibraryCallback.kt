@@ -17,7 +17,9 @@ import java.util.Locale
 /** Catálogo local para Android Auto e outros MediaBrowser compatíveis. */
 @UnstableApi
 class AuraLibraryCallback(
-    private val tracksProvider: () -> List<Track>
+    private val tracksProvider: () -> List<Track>,
+    private val favoritesProvider: () -> Set<Long> = { emptySet() },
+    private val historyProvider: () -> List<Long> = { emptyList() }
 ) : MediaLibraryService.MediaLibrarySession.Callback {
 
     override fun onGetLibraryRoot(
@@ -41,9 +43,19 @@ class AuraLibraryCallback(
         val children = when {
             parentId == ROOT_ID -> listOf(
                 folder(ALL_TRACKS_ID, "Todas as músicas", "Reproduzir a biblioteca"),
-                folder(ARTISTS_ID, "Artistas", "Navegar por artista", MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS)
+                folder(ARTISTS_ID, "Artistas", "Navegar por artista", MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS),
+                folder(FAVORITES_ID, "Favoritas", "Suas músicas favoritas"),
+                folder(HISTORY_ID, "Tocadas recentemente", "Histórico de reprodução")
             )
             parentId == ALL_TRACKS_ID -> tracks.map(::trackItem)
+            parentId == FAVORITES_ID -> {
+                val favoriteIds = favoritesProvider()
+                tracks.filter { it.id in favoriteIds }.map(::trackItem)
+            }
+            parentId == HISTORY_ID -> {
+                val byId = tracks.associateBy { it.id }
+                historyProvider().mapNotNull { byId[it] }.map(::trackItem)
+            }
             parentId == ARTISTS_ID -> tracks.groupBy { it.artist.ifBlank { "Artista desconhecido" } }
                 .keys.sortedBy { it.lowercase(Locale.ROOT) }
                 .map { artist -> folder(artistId(artist), artist, "Músicas de $artist", MediaMetadata.MEDIA_TYPE_ARTIST) }
@@ -68,6 +80,8 @@ class AuraLibraryCallback(
             mediaId == ROOT_ID -> folder(ROOT_ID, "AURA Music", "Biblioteca de músicas")
             mediaId == ALL_TRACKS_ID -> folder(ALL_TRACKS_ID, "Todas as músicas", "Reproduzir a biblioteca")
             mediaId == ARTISTS_ID -> folder(ARTISTS_ID, "Artistas", "Navegar por artista", MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS)
+            mediaId == FAVORITES_ID -> folder(FAVORITES_ID, "Favoritas", "Suas músicas favoritas")
+            mediaId == HISTORY_ID -> folder(HISTORY_ID, "Tocadas recentemente", "Histórico de reprodução")
             mediaId.startsWith(ARTIST_PREFIX) -> {
                 val artist = decode(mediaId.removePrefix(ARTIST_PREFIX))
                 folder(mediaId, artist, "Músicas de $artist", MediaMetadata.MEDIA_TYPE_ARTIST)
@@ -165,6 +179,8 @@ class AuraLibraryCallback(
         const val ROOT_ID = "aura_root"
         const val ALL_TRACKS_ID = "aura_all_tracks"
         const val ARTISTS_ID = "aura_artists"
+        const val FAVORITES_ID = "aura_favorites"
+        const val HISTORY_ID = "aura_history"
         const val ARTIST_PREFIX = "aura_artist:"
         const val TRACK_PREFIX = "aura_track:"
     }

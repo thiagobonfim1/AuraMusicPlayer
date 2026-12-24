@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.aura.music.library.MusicRepository
+import com.aura.music.data.AuraPlayerStore
 import com.aura.music.model.Track
 import com.aura.music.playback.PlayerConnection
 import com.aura.music.lyrics.LrcParser
@@ -50,18 +51,32 @@ private val Muted = Color(0xFFAAA4B8)
 class MainActivity : ComponentActivity() {
     private lateinit var repository: MusicRepository
     private lateinit var player: PlayerConnection
+    private lateinit var playerStore: AuraPlayerStore
     private var playbackState by mutableStateOf(PlayerUiState())
     private var cachedTracks by mutableStateOf<List<Track>>(emptyList())
+    private var favoriteIds by mutableStateOf<Set<Long>>(emptySet())
+    private var historyIds by mutableStateOf<List<Long>>(emptyList())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repository = MusicRepository(this)
         player = PlayerConnection(this)
+        playerStore = AuraPlayerStore(this)
         lifecycleScope.launch {
             val cached = repository.loadCache()
             if (cached.isNotEmpty()) cachedTracks = cached
+            favoriteIds = playerStore.favorites()
+            historyIds = playerStore.history()
+            var lastCacheRefresh = 0L
             while (true) {
                 runCatching { playbackState = player.snapshot() }
+                favoriteIds = playerStore.favorites()
+                historyIds = playerStore.history()
+                if (System.currentTimeMillis() - lastCacheRefresh >= 2_500L) {
+                    val latestCache = repository.loadCache()
+                    if (latestCache != cachedTracks) cachedTracks = latestCache
+                    lastCacheRefresh = System.currentTimeMillis()
+                }
                 delay(500)
             }
         }
@@ -70,6 +85,13 @@ class MainActivity : ComponentActivity() {
                 AuraApp(
                     playbackState = playbackState,
                     initialTracks = cachedTracks,
+                    favoriteIds = favoriteIds,
+                    historyIds = historyIds,
+                    onFavoriteToggle = { id ->
+                        playerStore.toggleFavorite(id)
+                        favoriteIds = playerStore.favorites()
+                        sendBroadcast(Intent(com.aura.music.playback.AuraPlaybackService.ACTION_LIBRARY_DATA_CHANGED).setPackage(packageName))
+                    },
                     seek = { position -> lifecycleScope.launch { runCatching { player.seekTo(position) } } },
                     scan = { repository.scan() },
                     play = { tracks, index -> lifecycleScope.launch { runCatching { player.playQueue(tracks, index) } } },
@@ -98,6 +120,9 @@ private fun AuraTheme(content: @Composable () -> Unit) {
 private fun AuraApp(
     playbackState: PlayerUiState,
     initialTracks: List<Track>,
+    favoriteIds: Set<Long>,
+    historyIds: List<Long>,
+    onFavoriteToggle: (Long) -> Unit,
     seek: (Long) -> Unit,
     scan: suspend () -> List<Track>,
     play: (List<Track>, Int) -> Unit,
@@ -191,7 +216,16 @@ private fun AuraApp(
                     } else permissionLauncher.launch(permissions)
                 }, onPlay = { index -> selected = tracks.getOrNull(index); play(tracks, index) },
                     onToggle = toggle, onNext = next, onPrevious = previous)
-                1 -> LibraryScreen(tracks, onPlay = { index -> selected = tracks[index]; play(tracks, index) })
+                1 -> LibraryScreen(
+                    tracks = tracks,
+                    favoriteIds = favoriteIds,
+                    historyIds = historyIds,
+                    onFavoriteToggle = onFavoriteToggle,
+                    onPlay = { track ->
+                        val index = tracks.indexOfFirst { it.id == track.id }
+                        if (index >= 0) { selected = track; play(tracks, index) }
+                    }
+                )
                 2 -> AudioScreen(
                     audioSessionId = playbackState.audioSessionId,
                     isPlaying = playbackState.isPlaying,
@@ -265,14 +299,51 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun LibraryScreen(tracks: List<Track>, onPlay: (Int) -> Unit) {
-    Column {
+private fun LibraryScreen(
+    tracks: List<Track>,
+    favoriteIds: Set<Long>,
+    historyIds: List<Long>,
+    onFavoriteToggle: (Long) -> Unit,
+    onPlay: (Track) -> Unit
+) {
+    var filter by remember { mutableStateOf(0) }
+    val historyTracks = remember(tracks, historyIds) {
+        val byId = tracks.associateBy { it.id }
+        historyIds.mapNotNull { byId[it] }
+    }
+    val visibleTracks = when (filter) {
+        1 -> tracks.filter { it.id in favoriteIds }
+        2 -> historyTracks
+        else -> tracks
+    }
+    Column(Modifier.fillMaxSize()) {
         Text("Biblioteca", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
         Text("${tracks.size} faixas encontradas", color = Muted)
         Spacer(Modifier.height(12.dp))
-        if (tracks.isEmpty()) Text("Volte ao Início e permita a leitura das músicas.", color = Muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = filter == 0, onClick = { filter = 0 }, label = { Text("Todas") })
+            FilterChip(selected = filter == 1, onClick = { filter = 1 }, label = { Text("Favoritas (${favoriteIds.size})") })
+            FilterChip(selected = filter == 2, onClick = { filter = 2 }, label = { Text("Recentes") })
+        }
+        Spacer(Modifier.height(8.dp))
+        if (visibleTracks.isEmpty()) {
+            Text(
+                when (filter) {
+                    1 -> "Toque no coração de uma música para adicioná-la aos favoritos."
+                    2 -> "As músicas reproduzidas aparecerão aqui."
+                    else -> "Volte ao Início e permita a leitura das músicas."
+                }, color = Muted
+            )
+        }
         LazyColumn(contentPadding = PaddingValues(bottom = 20.dp)) {
-            items(tracks, key = { it.id }) { track -> TrackRow(track, onClick = { onPlay(tracks.indexOf(track)) }) }
+            items(visibleTracks, key = { it.id }) { track ->
+                TrackRow(
+                    track,
+                    onClick = { onPlay(track) },
+                    isFavorite = track.id in favoriteIds,
+                    onFavoriteToggle = { onFavoriteToggle(track.id) }
+                )
+            }
         }
     }
 }
@@ -286,19 +357,28 @@ private fun AlbumArtwork(uri: android.net.Uri?, modifier: Modifier, shape: andro
 }
 
 @Composable
-private fun TrackRow(track: Track, onClick: () -> Unit) {
+private fun TrackRow(
+    track: Track,
+    onClick: () -> Unit,
+    isFavorite: Boolean = false,
+    onFavoriteToggle: (() -> Unit)? = null
+) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(44.dp).background(Panel, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.MusicNote, null, tint = Violet)
-        }
+        AlbumArtwork(track.albumArtUri, Modifier.size(44.dp), RoundedCornerShape(12.dp), fallbackSize = 22.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(track.title, fontWeight = FontWeight.Medium, maxLines = 1)
             Text("${track.artist} • ${track.album}", color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
         }
-        Icon(Icons.Default.PlayCircleOutline, "Reproduzir", tint = Violet)
+        if (onFavoriteToggle != null) {
+            IconButton(onClick = onFavoriteToggle) {
+                Icon(if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    if (isFavorite) "Remover dos favoritos" else "Adicionar aos favoritos",
+                    tint = if (isFavorite) Violet else Muted)
+            }
+        } else Icon(Icons.Default.PlayCircleOutline, "Reproduzir", tint = Violet)
     }
 }
 
