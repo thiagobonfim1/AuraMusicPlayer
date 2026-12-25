@@ -89,3 +89,23 @@ Validação: alterações preparadas; a compilação Android deve ser confirmada
 - Busca instantânea na tela Listas por título, artista e álbum.
 - Busca preservada ao navegar entre abas e combinável com os filtros existentes.
 - Editor de metadados MediaStore para título, artista, álbum e ano.
+
+
+## 1.5.1 — Etapa 13: editor de metadados funcional
+- Corrigido o fluxo de gravação do editor para tratar as permissões de escrita do Android.
+- Android 11+: consentimento via `MediaStore.createWriteRequest`.
+- Android 10: tratamento de `RecoverableSecurityException`.
+- Android 8/9: solicitação de `WRITE_EXTERNAL_STORAGE` em tempo de execução.
+- Atualização automática da biblioteca após a gravação autorizada.
+- Mensagens de erro mais claras quando a autorização é negada ou a gravação falha.
+
+
+## Versão 1.5.2 — Editor de tags no arquivo
+
+- Substituído o ajuste somente do índice MediaStore por gravação das tags no próprio arquivo de áudio usando jaudiotagger 3.0.1.
+- Campos editáveis: título, artista, álbum, ano, gênero, número da faixa, número do disco, compositor, comentário e letra incorporada.
+- Suporte de biblioteca para MP3/ID3, FLAC/Vorbis Comments, OGG e MP4/M4A, além de outros formatos reconhecidos pelo jaudiotagger.
+- Fluxo de autorização de escrita do Android 10/11+ e compatibilidade com a autorização recuperável do Android 10.
+- Edição em arquivo temporário e cópia de volta somente após o commit da tag.
+- Campos adicionais deixados vazios são preservados, evitando apagar metadados que ainda não são exibidos no formulário.
+- A capa incorporada ainda não é editável nesta versão.

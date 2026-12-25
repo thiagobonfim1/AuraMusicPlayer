@@ -8,6 +8,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.ActivityResultLauncher
 import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
 import androidx.compose.foundation.background
@@ -39,6 +41,7 @@ import com.aura.music.data.PlaylistRepository
 import com.aura.music.model.AuraPlaylist
 import com.aura.music.library.M3uPlaylistCodec
 import com.aura.music.library.MetadataEditor
+import com.aura.music.library.MetadataEditResult
 import com.aura.music.model.Track
 import com.aura.music.playback.PlayerConnection
 import com.aura.music.lyrics.LrcParser
@@ -48,11 +51,26 @@ import kotlinx.coroutines.delay
 import com.aura.music.playback.PlayerUiState
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
+import android.net.Uri
 
 private val Night = Color(0xFF100E17)
 private val Panel = Color(0xFF1D1928)
 private val Violet = Color(0xFFB69CFF)
 private val Muted = Color(0xFFAAA4B8)
+
+private data class PendingMetadataEdit(
+    val uri: Uri,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val year: Int,
+    val genre: String,
+    val trackNumber: String,
+    val discNumber: String,
+    val composer: String,
+    val comment: String,
+    val lyrics: String
+)
 
 class MainActivity : ComponentActivity() {
     private lateinit var repository: MusicRepository
@@ -65,6 +83,54 @@ class MainActivity : ComponentActivity() {
     private var cachedTracks by mutableStateOf<List<Track>>(emptyList())
     private var favoriteIds by mutableStateOf<Set<Long>>(emptySet())
     private var historyIds by mutableStateOf<List<Long>>(emptyList())
+    private var pendingMetadataEdit: PendingMetadataEdit? = null
+    private lateinit var metadataApprovalLauncher: ActivityResultLauncher<IntentSenderRequest>
+    private lateinit var metadataPermissionLauncher: ActivityResultLauncher<String>
+
+    private fun requestMetadataEdit(
+        uri: Uri, title: String, artist: String, album: String, year: Int,
+        genre: String, trackNumber: String, discNumber: String, composer: String, comment: String, lyrics: String
+    ): Boolean {
+        val edit = PendingMetadataEdit(uri, title, artist, album, year, genre, trackNumber, discNumber, composer, comment, lyrics)
+        pendingMetadataEdit = edit
+        if (Build.VERSION.SDK_INT < 29 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            metadataPermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            return true
+        }
+        return applyPendingMetadataEdit(approvalGranted = false)
+    }
+
+    private fun applyPendingMetadataEdit(approvalGranted: Boolean): Boolean {
+        val edit = pendingMetadataEdit ?: return false
+        when (val result = MetadataEditor(this).updateLibraryMetadata(
+            edit.uri, edit.title, edit.artist, edit.album, edit.year, approvalGranted,
+            edit.genre, edit.trackNumber, edit.discNumber, edit.composer, edit.comment, edit.lyrics
+        )) {
+            MetadataEditResult.Updated -> {
+                pendingMetadataEdit = null
+                lifecycleScope.launch {
+                    runCatching { repository.scan() }
+                        .onSuccess {
+                            cachedTracks = it
+                            sendBroadcast(Intent(com.aura.music.playback.AuraPlaybackService.ACTION_LIBRARY_DATA_CHANGED).setPackage(packageName))
+                        }
+                        .onFailure { android.widget.Toast.makeText(this@MainActivity, "Metadados salvos, mas a biblioteca não pôde ser atualizada agora.", android.widget.Toast.LENGTH_LONG).show() }
+                }
+                android.widget.Toast.makeText(this, "Metadados atualizados com sucesso.", android.widget.Toast.LENGTH_SHORT).show()
+                return true
+            }
+            is MetadataEditResult.RequiresApproval -> {
+                metadataApprovalLauncher.launch(IntentSenderRequest.Builder(result.intentSender).build())
+                return true
+            }
+            is MetadataEditResult.Failed -> {
+                pendingMetadataEdit = null
+                android.widget.Toast.makeText(this, result.reason, android.widget.Toast.LENGTH_LONG).show()
+                return false
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,6 +139,20 @@ class MainActivity : ComponentActivity() {
         playerStore = AuraPlayerStore(this)
         playlistRepository = PlaylistRepository(this)
         playlists = playlistRepository.all()
+        metadataApprovalLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            if (result.resultCode == RESULT_OK) applyPendingMetadataEdit(approvalGranted = true)
+            else {
+                pendingMetadataEdit = null
+                android.widget.Toast.makeText(this, "Autorização para editar a música não concedida.", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+        metadataPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) applyPendingMetadataEdit(approvalGranted = false)
+            else {
+                pendingMetadataEdit = null
+                android.widget.Toast.makeText(this, "Permissão de armazenamento necessária para editar os metadados.", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
         lifecycleScope.launch {
             val cached = repository.loadCache()
             if (cached.isNotEmpty()) cachedTracks = cached
@@ -140,6 +220,9 @@ class MainActivity : ComponentActivity() {
                         pendingExportText = text
                         exportLauncher.launch("${playlist.name.replace(Regex("[^A-Za-z0-9_-]"), "_")}.m3u8")
                     },
+                    onEditTrackMetadata = { track, title, artist, album, year, genre, trackNumber, discNumber, composer, comment, lyrics ->
+                        requestMetadataEdit(track.uri, title, artist, album, year, genre, trackNumber, discNumber, composer, comment, lyrics)
+                    },
                     onFavoriteToggle = { id ->
                         playerStore.toggleFavorite(id)
                         favoriteIds = playerStore.favorites()
@@ -189,6 +272,7 @@ private fun AuraApp(
     onCreatePlaylist: (String, List<Long>) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onExportPlaylist: (AuraPlaylist) -> Unit,
+    onEditTrackMetadata: (Track, String, String, String, Int, String, String, String, String, String, String) -> Boolean,
     onFavoriteToggle: (Long) -> Unit,
     seek: (Long) -> Unit,
     scan: suspend () -> List<Track>,
@@ -227,7 +311,7 @@ private fun AuraApp(
                 .onFailure { lyricLines = emptyList(); lyricFileName = "Falha ao abrir arquivo LRC" }
         }
     }
-    LaunchedEffect(initialTracks) { if (tracks.isEmpty() && initialTracks.isNotEmpty()) tracks = initialTracks }
+    LaunchedEffect(initialTracks) { tracks = initialTracks }
 
     val permissions = if (Build.VERSION.SDK_INT >= 33) {
         arrayOf(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
@@ -322,11 +406,7 @@ private fun AuraApp(
                     album = playlistAlbum, onAlbumChange = { playlistAlbum = it },
                     year = playlistYear, onYearChange = { playlistYear = it },
                     searchQuery = playlistSearch, onSearchQueryChange = { playlistSearch = it },
-                    onEditTrack = { track, title, artist, album, year ->
-                        val updated = MetadataEditor(appContext).updateLibraryMetadata(track.uri, title, artist, album, year)
-                        if (updated) scanning = true
-                        updated
-                    },
+                    onEditTrack = onEditTrackMetadata,
                     onPlayTrack = { track ->
                         val index = tracks.indexOfFirst { it.id == track.id }
                         if (index >= 0) play(tracks, index)
@@ -447,7 +527,7 @@ private fun PlaylistScreen(
     album: String, onAlbumChange: (String) -> Unit,
     year: String, onYearChange: (String) -> Unit,
     searchQuery: String, onSearchQueryChange: (String) -> Unit,
-    onEditTrack: (Track, String, String, String, Int) -> Boolean,
+    onEditTrack: (Track, String, String, String, Int, String, String, String, String, String, String) -> Boolean,
     onPlayTrack: (Track) -> Unit,
     onPlayPlaylist: (AuraPlaylist) -> Unit,
     onCreatePlaylist: (String, List<Long>) -> Unit, onDeletePlaylist: (String) -> Unit,
@@ -537,8 +617,8 @@ private fun PlaylistScreen(
                 }
             }
         }
-        editingTrack?.let { track -> TrackMetadataDialog(track = track, onDismiss = { editingTrack = null }, onSave = { title, artistName, albumName, trackYear ->
-            val ok = onEditTrack(track, title, artistName, albumName, trackYear)
+        editingTrack?.let { track -> TrackMetadataDialog(track = track, onDismiss = { editingTrack = null }, onSave = { title, artistName, albumName, trackYear, genre, trackNumber, discNumber, composer, comment, lyrics ->
+            val ok = onEditTrack(track, title, artistName, albumName, trackYear, genre, trackNumber, discNumber, composer, comment, lyrics)
             if (ok) editingTrack = null
             ok
         }) }
@@ -556,23 +636,40 @@ private fun PlaylistScreen(
 private fun TrackMetadataDialog(
     track: Track,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, Int) -> Boolean
+    onSave: (String, String, String, Int, String, String, String, String, String, String) -> Boolean
 ) {
     var title by remember(track.id) { mutableStateOf(track.title) }
     var artist by remember(track.id) { mutableStateOf(track.artist) }
     var album by remember(track.id) { mutableStateOf(track.album) }
     var year by remember(track.id) { mutableStateOf(if (track.year > 0) track.year.toString() else "") }
+    var genre by remember(track.id) { mutableStateOf("") }
+    var trackNumber by remember(track.id) { mutableStateOf("") }
+    var discNumber by remember(track.id) { mutableStateOf("") }
+    var composer by remember(track.id) { mutableStateOf("") }
+    var comment by remember(track.id) { mutableStateOf("") }
+    var lyrics by remember(track.id) { mutableStateOf("") }
     var error by remember(track.id) { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Editar informações") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("As alterações são gravadas na biblioteca do Android quando o dispositivo permite.", color = Muted, style = MaterialTheme.typography.bodySmall)
+            Column(
+                modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("As alterações serão gravadas nas tags do próprio arquivo. O Android pode solicitar autorização de escrita.", color = Muted, style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(title, { title = it }, label = { Text("Título") }, singleLine = true)
                 OutlinedTextField(artist, { artist = it }, label = { Text("Artista") }, singleLine = true)
                 OutlinedTextField(album, { album = it }, label = { Text("Álbum") }, singleLine = true)
                 OutlinedTextField(year, { year = it.filter(Char::isDigit).take(4) }, label = { Text("Ano") }, singleLine = true)
+                OutlinedTextField(genre, { genre = it }, label = { Text("Gênero") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(trackNumber, { trackNumber = it.filter(Char::isDigit).take(3) }, label = { Text("Faixa nº") }, modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(discNumber, { discNumber = it.filter(Char::isDigit).take(3) }, label = { Text("Disco nº") }, modifier = Modifier.weight(1f), singleLine = true)
+                }
+                OutlinedTextField(composer, { composer = it }, label = { Text("Compositor") }, singleLine = true)
+                OutlinedTextField(comment, { comment = it }, label = { Text("Comentário") }, singleLine = true)
+                OutlinedTextField(lyrics, { lyrics = it }, label = { Text("Letra incorporada") }, minLines = 2, maxLines = 4)
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         },
@@ -580,7 +677,7 @@ private fun TrackMetadataDialog(
             TextButton(onClick = {
                 val parsedYear = year.toIntOrNull() ?: 0
                 if (title.isBlank() || artist.isBlank() || album.isBlank()) error = "Preencha título, artista e álbum."
-                else if (onSave(title, artist, album, parsedYear)) onDismiss()
+                else if (onSave(title, artist, album, parsedYear, genre, trackNumber, discNumber, composer, comment, lyrics)) onDismiss()
                 else error = "Não foi possível gravar. O Android pode exigir autorização para editar este arquivo."
             }) { Text("Salvar") }
         },

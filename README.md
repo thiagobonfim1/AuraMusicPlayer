@@ -157,12 +157,10 @@ Consulte `ETAPA_9_PERSISTENCIA.md` para limitações e roteiro de teste. A persi
 
 ## Próximas etapas planejadas
 
-- **Etapa 10 — Gestão avançada da fila:** fila visível, reordenação, remover faixa, tocar a seguir, repetir e aleatório.
-- **Etapa 11 — Editor de tags e capas:** editar título, artista, álbum, gênero e número da faixa; incorporar capa quando o formato e as permissões permitirem.
-- **Etapa 12 — Letras inteligentes:** localizar letras locais, associar arquivos LRC à música e manter a sincronização por faixa.
-- **Etapa 13 — Experiência automotiva:** aprimorar controles grandes, navegação segura e apresentação de metadados no Android Auto.
-- **Etapa 14 — Personalização e acessibilidade:** temas, cores, organização da biblioteca, gestos e opções de acessibilidade.
-- **Etapa 15 — Backup e estabilidade:** exportar/importar favoritos e configurações, ampliar testes e preparar uma versão de distribuição.
+- **Etapa 14 — Letras inteligentes:** localizar letras locais, associar arquivos LRC à música e manter a sincronização por faixa.
+- **Etapa 15 — Experiência automotiva:** aprimorar controles grandes, navegação segura e apresentação de metadados no Android Auto.
+- **Etapa 16 — Personalização e acessibilidade:** temas, cores, organização da biblioteca, gestos e opções de acessibilidade.
+- **Etapa 17 — Backup e estabilidade:** exportar/importar favoritos e configurações, ampliar testes e preparar uma versão de distribuição.
 
 As etapas são um roteiro de desenvolvimento; recursos dependentes de permissões, formatos de mídia ou aprovação do Android Auto precisarão ser validados em aparelhos reais.
 
@@ -180,3 +178,17 @@ Os filtros de Artista, Álbum e Ano possuem pesquisa digitável dentro dos menus
 
 ## Etapa 12 — Busca e edição de metadados
 A tela Listas agora permite pesquisar músicas por nome, artista ou álbum em tempo real, combinando a pesquisa com os filtros de artista/álbum/ano. Também há uma ação de edição dos metadados indexados pelo MediaStore. A escrita efetiva depende das permissões e regras do Android; isso não equivale ainda à edição binária universal de tags ID3/Vorbis. Consulte `ETAPA_12_BUSCA_E_EDITOR_METADADOS.md`.
+
+
+## Etapa 13 — Editor de metadados com autorização do Android
+
+A edição de título, artista, álbum e ano agora trata o fluxo de autorização de escrita do próprio Android:
+- Android 11 ou superior: solicita consentimento por `MediaStore.createWriteRequest` antes de gravar.
+- Android 10: trata `RecoverableSecurityException` e abre a tela de autorização do sistema.
+- Android 8 e 9: solicita `WRITE_EXTERNAL_STORAGE` em tempo de execução quando necessário.
+- Após a autorização, tenta novamente a gravação e faz uma nova leitura da biblioteca para refletir os dados atualizados.
+- Exibe mensagens específicas quando a permissão é negada ou quando o provedor não permite a alteração.
+
+**Escopo:** esta implementação edita os campos indexados pelo MediaStore. Não promete gravação binária universal de ID3/Vorbis/MP4 nem edição de capa incorporada; esses recursos exigem tratamento próprio por formato e continuam planejados.
+
+Versão do aplicativo: 1.5.1 (versionCode 9).
