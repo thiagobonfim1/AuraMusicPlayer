@@ -109,3 +109,12 @@ Validação: alterações preparadas; a compilação Android deve ser confirmada
 - Edição em arquivo temporário e cópia de volta somente após o commit da tag.
 - Campos adicionais deixados vazios são preservados, evitando apagar metadados que ainda não são exibidos no formulário.
 - A capa incorporada ainda não é editável nesta versão.
+
+
+## Versão 1.5.3 — Correção do editor de tags e capa incorporada
+- Corrigido o acesso à API jaudiotagger: uso explícito de `getTagOrCreateAndSetDefault()` e tipo `Tag`.
+- Adicionada seleção de imagem pelo seletor de documentos do Android.
+- A capa selecionada é incorporada às tags do arquivo de áudio com `AndroidArtwork`, sem depender de `javax.imageio`.
+- A imagem é limitada a 15 MB; a capa anterior é substituída somente quando uma nova imagem é escolhida.
+- Mantida a atualização da biblioteca após salvar.
+- Build Android ainda precisa ser confirmado no GitHub Actions/Android Studio.

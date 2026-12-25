@@ -11,6 +11,8 @@ import android.provider.MediaStore
 import java.io.File
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
+import org.jaudiotagger.tag.Tag
+import org.jaudiotagger.tag.images.AndroidArtwork
 
 /** Resultado da edição de tags, incluindo a autorização exigida pelo Android. */
 sealed class MetadataEditResult {
@@ -37,7 +39,8 @@ class MetadataEditor(private val context: Context) {
         discNumber: String = "",
         composer: String = "",
         comment: String = "",
-        lyrics: String = ""
+        lyrics: String = "",
+        artworkUri: Uri? = null
     ): MetadataEditResult {
         if (title.isBlank() || artist.isBlank() || album.isBlank()) {
             return MetadataEditResult.Failed("Título, artista e álbum são obrigatórios.")
@@ -71,7 +74,7 @@ class MetadataEditor(private val context: Context) {
             input.use { source -> temp.outputStream().use { target -> source.copyTo(target) } }
 
             val audioFile = AudioFileIO.read(temp)
-            val tag = audioFile.tagOrCreateAndSetDefault()
+            val tag: Tag = audioFile.getTagOrCreateAndSetDefault()
             // Campos centrais são obrigatórios nos formatos suportados.
             tag.setField(FieldKey.TITLE, title.trim())
             tag.setField(FieldKey.ARTIST, artist.trim())
@@ -85,6 +88,23 @@ class MetadataEditor(private val context: Context) {
             putIfSupported(tag, FieldKey.COMPOSER, composer)
             putIfSupported(tag, FieldKey.COMMENT, comment)
             putIfSupported(tag, FieldKey.LYRICS, lyrics)
+            // A imagem é incorporada ao arquivo (APIC/FLAC picture/MP4 cover),
+            // usando AndroidArtwork para não depender de javax.imageio no Android.
+            artworkUri?.let { imageUri ->
+                val imageBytes = context.contentResolver.openInputStream(imageUri)?.use { it.readBytes() }
+                    ?: throw IllegalArgumentException("Não foi possível ler a imagem selecionada.")
+                if (imageBytes.isEmpty() || imageBytes.size > 15 * 1024 * 1024) {
+                    throw IllegalArgumentException("A capa deve ter até 15 MB e conter uma imagem válida.")
+                }
+                val artwork = AndroidArtwork().apply {
+                    setBinaryData(imageBytes)
+                    setMimeType(context.contentResolver.getType(imageUri) ?: "image/jpeg")
+                    setDescription("Front Cover")
+                    setPictureType(3)
+                }
+                runCatching { tag.deleteArtworkField() }
+                tag.setField(artwork)
+            }
             audioFile.commit()
 
             val output = context.contentResolver.openOutputStream(uri, "wt")

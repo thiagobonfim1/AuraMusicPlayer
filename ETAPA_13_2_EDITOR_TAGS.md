@@ -15,3 +15,7 @@ O arquivo é copiado para o cache privado, editado e gravado de volta no URI ori
 
 ## Limitação conhecida
 A seleção e gravação de capa incorporada não fazem parte desta versão. Arquivos protegidos, provedores que não permitem escrita ou tags/formats não suportados retornam erro ao usuário.
+
+
+## Correção 13.3 — Editor de capa incorporada
+O editor agora permite selecionar uma imagem pelo seletor de documentos do Android e gravá-la como capa incorporada nas tags do áudio. A implementação usa `AndroidArtwork` e dados binários, evitando a dependência de `javax.imageio` no Android. A seleção de imagem é opcional: sem escolher uma nova capa, a imagem existente é preservada.

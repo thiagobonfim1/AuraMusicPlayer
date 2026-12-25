@@ -69,7 +69,8 @@ private data class PendingMetadataEdit(
     val discNumber: String,
     val composer: String,
     val comment: String,
-    val lyrics: String
+    val lyrics: String,
+    val artworkUri: Uri?
 )
 
 class MainActivity : ComponentActivity() {
@@ -89,9 +90,9 @@ class MainActivity : ComponentActivity() {
 
     private fun requestMetadataEdit(
         uri: Uri, title: String, artist: String, album: String, year: Int,
-        genre: String, trackNumber: String, discNumber: String, composer: String, comment: String, lyrics: String
+        genre: String, trackNumber: String, discNumber: String, composer: String, comment: String, lyrics: String, artworkUri: Uri?
     ): Boolean {
-        val edit = PendingMetadataEdit(uri, title, artist, album, year, genre, trackNumber, discNumber, composer, comment, lyrics)
+        val edit = PendingMetadataEdit(uri, title, artist, album, year, genre, trackNumber, discNumber, composer, comment, lyrics, artworkUri)
         pendingMetadataEdit = edit
         if (Build.VERSION.SDK_INT < 29 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
@@ -105,7 +106,7 @@ class MainActivity : ComponentActivity() {
         val edit = pendingMetadataEdit ?: return false
         when (val result = MetadataEditor(this).updateLibraryMetadata(
             edit.uri, edit.title, edit.artist, edit.album, edit.year, approvalGranted,
-            edit.genre, edit.trackNumber, edit.discNumber, edit.composer, edit.comment, edit.lyrics
+            edit.genre, edit.trackNumber, edit.discNumber, edit.composer, edit.comment, edit.lyrics, edit.artworkUri
         )) {
             MetadataEditResult.Updated -> {
                 pendingMetadataEdit = null
@@ -220,8 +221,8 @@ class MainActivity : ComponentActivity() {
                         pendingExportText = text
                         exportLauncher.launch("${playlist.name.replace(Regex("[^A-Za-z0-9_-]"), "_")}.m3u8")
                     },
-                    onEditTrackMetadata = { track, title, artist, album, year, genre, trackNumber, discNumber, composer, comment, lyrics ->
-                        requestMetadataEdit(track.uri, title, artist, album, year, genre, trackNumber, discNumber, composer, comment, lyrics)
+                    onEditTrackMetadata = { track, title, artist, album, year, genre, trackNumber, discNumber, composer, comment, lyrics, artworkUri ->
+                        requestMetadataEdit(track.uri, title, artist, album, year, genre, trackNumber, discNumber, composer, comment, lyrics, artworkUri)
                     },
                     onFavoriteToggle = { id ->
                         playerStore.toggleFavorite(id)
@@ -272,7 +273,7 @@ private fun AuraApp(
     onCreatePlaylist: (String, List<Long>) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onExportPlaylist: (AuraPlaylist) -> Unit,
-    onEditTrackMetadata: (Track, String, String, String, Int, String, String, String, String, String, String) -> Boolean,
+    onEditTrackMetadata: (Track, String, String, String, Int, String, String, String, String, String, String, Uri?) -> Boolean,
     onFavoriteToggle: (Long) -> Unit,
     seek: (Long) -> Unit,
     scan: suspend () -> List<Track>,
@@ -527,7 +528,7 @@ private fun PlaylistScreen(
     album: String, onAlbumChange: (String) -> Unit,
     year: String, onYearChange: (String) -> Unit,
     searchQuery: String, onSearchQueryChange: (String) -> Unit,
-    onEditTrack: (Track, String, String, String, Int, String, String, String, String, String, String) -> Boolean,
+    onEditTrack: (Track, String, String, String, Int, String, String, String, String, String, String, Uri?) -> Boolean,
     onPlayTrack: (Track) -> Unit,
     onPlayPlaylist: (AuraPlaylist) -> Unit,
     onCreatePlaylist: (String, List<Long>) -> Unit, onDeletePlaylist: (String) -> Unit,
@@ -617,8 +618,8 @@ private fun PlaylistScreen(
                 }
             }
         }
-        editingTrack?.let { track -> TrackMetadataDialog(track = track, onDismiss = { editingTrack = null }, onSave = { title, artistName, albumName, trackYear, genre, trackNumber, discNumber, composer, comment, lyrics ->
-            val ok = onEditTrack(track, title, artistName, albumName, trackYear, genre, trackNumber, discNumber, composer, comment, lyrics)
+        editingTrack?.let { track -> TrackMetadataDialog(track = track, onDismiss = { editingTrack = null }, onSave = { title, artistName, albumName, trackYear, genre, trackNumber, discNumber, composer, comment, lyrics, artworkUri ->
+            val ok = onEditTrack(track, title, artistName, albumName, trackYear, genre, trackNumber, discNumber, composer, comment, lyrics, artworkUri)
             if (ok) editingTrack = null
             ok
         }) }
@@ -636,7 +637,7 @@ private fun PlaylistScreen(
 private fun TrackMetadataDialog(
     track: Track,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, Int, String, String, String, String, String, String) -> Boolean
+    onSave: (String, String, String, Int, String, String, String, String, String, String, Uri?) -> Boolean
 ) {
     var title by remember(track.id) { mutableStateOf(track.title) }
     var artist by remember(track.id) { mutableStateOf(track.artist) }
@@ -648,6 +649,16 @@ private fun TrackMetadataDialog(
     var composer by remember(track.id) { mutableStateOf("") }
     var comment by remember(track.id) { mutableStateOf("") }
     var lyrics by remember(track.id) { mutableStateOf("") }
+    var selectedArtworkUri by remember(track.id) { mutableStateOf<Uri?>(null) }
+    val artworkContext = androidx.compose.ui.platform.LocalContext.current
+    val artworkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        selectedArtworkUri = uri
+        if (uri != null) runCatching {
+            artworkContext.contentResolver.takePersistableUriPermission(
+                uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+    }
     var error by remember(track.id) { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -670,6 +681,19 @@ private fun TrackMetadataDialog(
                 OutlinedTextField(composer, { composer = it }, label = { Text("Compositor") }, singleLine = true)
                 OutlinedTextField(comment, { comment = it }, label = { Text("Comentário") }, singleLine = true)
                 OutlinedTextField(lyrics, { lyrics = it }, label = { Text("Letra incorporada") }, minLines = 2, maxLines = 4)
+                Text("CAPA DO ÁLBUM", color = Violet, style = MaterialTheme.typography.labelMedium)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Surface(shape = RoundedCornerShape(10.dp), color = Panel, modifier = Modifier.size(76.dp)) {
+                        if (selectedArtworkUri != null) AsyncImage(model = selectedArtworkUri, contentDescription = "Nova capa", contentScale = ContentScale.Crop)
+                        else AlbumArtwork(track.albumArtUri, Modifier.fillMaxSize(), RoundedCornerShape(10.dp), 30.dp)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(if (selectedArtworkUri == null) "Manter capa atual" else "Nova capa selecionada", style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { artworkPicker.launch(arrayOf("image/*")) }) {
+                            Icon(Icons.Default.Image, null); Spacer(Modifier.width(5.dp)); Text("Escolher imagem")
+                        }
+                    }
+                }
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         },
@@ -677,7 +701,7 @@ private fun TrackMetadataDialog(
             TextButton(onClick = {
                 val parsedYear = year.toIntOrNull() ?: 0
                 if (title.isBlank() || artist.isBlank() || album.isBlank()) error = "Preencha título, artista e álbum."
-                else if (onSave(title, artist, album, parsedYear, genre, trackNumber, discNumber, composer, comment, lyrics)) onDismiss()
+                else if (onSave(title, artist, album, parsedYear, genre, trackNumber, discNumber, composer, comment, lyrics, selectedArtworkUri)) onDismiss()
                 else error = "Não foi possível gravar. O Android pode exigir autorização para editar este arquivo."
             }) { Text("Salvar") }
         },
